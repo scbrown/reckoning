@@ -1,0 +1,3 @@
+{"type":"palette","name":"colors","colors":{"r":"#FF0000","b":"#0000FF"}}
+{"type":"sprite","name":"hero","size":[1,1],"palette":"colors","regions":{"r":{"rect":[0,0,1,1],"z":0}}}
+{"type":"sprite","name":"enemy","size":[2,1],"palette":"colors","regions":{"b":{"rect":[0,0,2,1],"z":0}}}

@@ -36,8 +36,8 @@ importers:
         specifier: workspace:*
         version: link:../shared
       '@stiwi/pixelsrc-wasm':
-        specifier: ^0.2.0
-        version: 0.2.0
+        specifier: ^0.11.3
+        version: 0.11.3
     devDependencies:
       '@playwright/test':
         specifier: ^1.57.0
@@ -73,8 +73,8 @@ importers:
         specifier: workspace:*
         version: link:../shared
       '@stiwi/pixelsrc-wasm':
-        specifier: ^0.2.0
-        version: 0.2.0
+        specifier: ^0.11.3
+        version: 0.11.3
       better-sqlite3:
         specifier: ^11.10.0
         version: 11.10.0
@@ -1336,8 +1336,8 @@ packages:
     resolution: {integrity: sha512-+Fj43pSMwJs4KRrH/938Uf+uAELIgVBmQzg/q1YG10djyfA3TnrU8N8XzqCh/okZdszqBQTZf96idMfE5lnwTA==}
     dev: true
 
-  /@stiwi/pixelsrc-wasm@0.2.0:
-    resolution: {integrity: sha512-cn1Aj6yGbp99FQq8ne1rpzI6ZOE345JAYRR/JJFL32iDVp5goLhVIFyDr59Ufqj2S2NAzzfjICQmIiBza3bbTw==}
+  /@stiwi/pixelsrc-wasm@0.11.3:
+    resolution: {integrity: sha512-ETQCJNQr4t0DQOI1XDgfA7rDMN/psePy5OCcRzdZLvIvVNiHAJyO6//elEZN75DBpjpUDqNtYoMPodJPRmbqvw==}
     dev: false
 
   /@types/better-sqlite3@7.6.13:

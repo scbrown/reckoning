@@ -8,6 +8,7 @@ import {
 vi.mock('@stiwi/pixelsrc-wasm', () => ({
   default: vi.fn().mockResolvedValue(undefined),
   render_to_png: vi.fn(),
+  render_named_to_png: vi.fn(),
   list_sprites: vi.fn(),
   validate: vi.fn(),
   init_panic_hook: vi.fn(),
@@ -23,6 +24,7 @@ describe('PixelsrcRenderer', () => {
   let mockWasm: {
     default: ReturnType<typeof vi.fn>;
     render_to_png: ReturnType<typeof vi.fn>;
+    render_named_to_png: ReturnType<typeof vi.fn>;
     list_sprites: ReturnType<typeof vi.fn>;
     validate: ReturnType<typeof vi.fn>;
     init_panic_hook: ReturnType<typeof vi.fn>;
@@ -129,24 +131,22 @@ describe('PixelsrcRenderer', () => {
       expect(mockWasm.render_to_png).toHaveBeenCalledWith(minimalSprite);
     });
 
-    it('should filter source for named sprite', async () => {
+    it('should render a named sprite from the complete source', async () => {
       await renderer.init();
-      mockWasm.render_to_png.mockReturnValue(mockPngData);
+      mockWasm.render_named_to_png.mockReturnValue(mockPngData);
 
-      const multiSprite = `{"type":"palette","name":"colors","colors":{"{x}":"#FF0000"}}
-{"type":"sprite","name":"hero","palette":{},"grid":["{x}"]}
-{"type":"sprite","name":"enemy","palette":{},"grid":["{x}"]}`;
+      const multiSprite = `{"type":"palette","name":"colors","colors":{"r":"#FF0000"}}
+{"type":"sprite","name":"hero","size":[1,1],"palette":"colors","regions":{"r":{"rect":[0,0,1,1],"z":0}}}
+{"type":"sprite","name":"enemy","size":[2,1],"palette":"colors","regions":{"r":{"rect":[0,0,2,1],"z":0}}}`;
 
       renderer.renderToPng(multiSprite, 'enemy');
 
-      // Should have filtered to only include palette and the requested sprite
-      const callArg = mockWasm.render_to_png.mock.calls[0][0];
-      expect(callArg).toContain('"type":"palette"');
-      expect(callArg).toContain('"name":"enemy"');
-      expect(callArg).not.toContain('"name":"hero"');
+      expect(mockWasm.render_named_to_png).toHaveBeenCalledWith(multiSprite, 'enemy');
+      expect(mockWasm.render_to_png).not.toHaveBeenCalled();
     });
 
     it('should throw if named sprite not found', async () => {
+      mockWasm.render_named_to_png.mockReturnValue(new Uint8Array(0));
       await renderer.init();
 
       const source =
@@ -156,7 +156,7 @@ describe('PixelsrcRenderer', () => {
         PixelsrcRenderError
       );
       expect(() => renderer.renderToPng(source, 'nonexistent')).toThrow(
-        'Sprite "nonexistent" not found'
+        'No sprite rendered for name: nonexistent'
       );
     });
 
