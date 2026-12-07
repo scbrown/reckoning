@@ -27,7 +27,7 @@ function getServerPort(): number {
   return 3001;
 }
 
-const serverPort = getServerPort();
+const serverPort = Number(process.env.RECKONING_API_PORT) || getServerPort();
 
 export default defineConfig({
   server: {
@@ -53,6 +53,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         'party-view': resolve(__dirname, 'party-view.html'),
+        trial: resolve(__dirname, 'trial.html'),
       },
     },
   },
