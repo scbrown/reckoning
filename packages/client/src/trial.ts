@@ -1,3 +1,4 @@
+import wasmUrl from '@stiwi/pixelsrc-wasm/pkg/pixelsrc_bg.wasm?url';
 import type { TrialPresentation } from '@reckoning/shared/game';
 import { PixelsrcRenderer } from './services/pixelsrc/index.js';
 
@@ -26,7 +27,7 @@ async function loadTrial(): Promise<void> {
   const testimony = document.createElement('section');
   testimony.id = 'testimony';
   root.append(testimony);
-  if (trial.portrait) await renderer.init();
+  if (trial.portrait) await renderer.init(wasmUrl);
   for (const witness of trial.testimony) {
     const card = document.createElement('article');
     card.dataset.witnessId = witness.npcId;

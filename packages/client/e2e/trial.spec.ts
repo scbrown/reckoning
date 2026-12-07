@@ -10,7 +10,7 @@ test('trial renders two witness memories of one base portrait with different pix
   expect(trial.testimony.map((witness: { side: string }) => witness.side)).toEqual(['prosecution', 'defense']);
   await page.goto(`/trial.html?gameId=${fixture.gameId}&playerId=hero`);
   const portraits = page.locator('#testimony img');
-  await expect(portraits).toHaveCount(2);
+  await expect(portraits, await page.locator('#trial').innerText()).toHaveCount(2);
   const pixels = await portraits.evaluateAll(async elements => Promise.all(elements.map(async element => {
     const image = element as HTMLImageElement;
     await image.decode();
