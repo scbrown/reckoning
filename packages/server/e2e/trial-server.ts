@@ -1,10 +1,10 @@
 import Fastify from 'fastify';
-import { getDatabase } from '../../server/src/db/index.js';
-import { AreaRepository } from '../../server/src/db/repositories/area-repository.js';
-import { GameRepository } from '../../server/src/db/repositories/game-repository.js';
-import { EventRepository } from '../../server/src/db/repositories/event-repository.js';
-import { PixelsrcProjectManager } from '../../server/src/services/pixelsrc/project.js';
-import { chronicleRoutes } from '../../server/src/routes/chronicle.js';
+import { getDatabase } from '../src/db/index.js';
+import { AreaRepository } from '../src/db/repositories/area-repository.js';
+import { GameRepository } from '../src/db/repositories/game-repository.js';
+import { EventRepository } from '../src/db/repositories/event-repository.js';
+import { PixelsrcProjectManager } from '../src/services/pixelsrc/project.js';
+import { chronicleRoutes } from '../src/routes/chronicle.js';
 
 const db = getDatabase();
 const areas = new AreaRepository(db);
