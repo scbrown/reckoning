@@ -27,7 +27,6 @@ async function loadTrial(): Promise<void> {
   const testimony = document.createElement('section');
   testimony.id = 'testimony';
   root.append(testimony);
-  if (trial.portrait) await renderer.init(wasmUrl);
   for (const witness of trial.testimony) {
     const card = document.createElement('article');
     card.dataset.witnessId = witness.npcId;
@@ -38,6 +37,7 @@ async function loadTrial(): Promise<void> {
       const { source, spriteName, characterName, characterId } = trial.portrait;
       const variant = { type: 'variant', base: spriteName, ...witness.portraitVariant };
       try {
+        await renderer.init(wasmUrl);
         const result = renderer.render(`${source}\n${JSON.stringify(variant)}`, variant.name);
         const image = document.createElement('img');
         image.alt = `${characterName} as remembered by ${witness.npcName}`;

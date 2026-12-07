@@ -22,7 +22,7 @@ export async function buildTrialTestimony(
       npcId: id, npcName: npc.name, disposition: npc.disposition,
       side: hostile ? 'prosecution' : 'defense',
       trustLevel: hostile ? 0.2 : npc.disposition === 'friendly' ? 0.8 : 0.5,
-      content: accounts.length ? accounts.map(account => account.content).join(' ') :
+      content: accounts.length ? accounts.map(account => account.dmOverride ?? account.content).join(' ') :
         witnessed.map(event => event.content).join(' '),
       portraitVariant: {
         name: `witness_memory_${testimony.length}`,
