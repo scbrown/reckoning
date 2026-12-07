@@ -665,9 +665,9 @@ Requirements:
 1. Output ONLY valid pixelsrc JSONL - no explanations or markdown
 2. Include a palette definition first
 3. Include a sprite named "portrait_${this.sanitizeName(context.name)}"
-4. Use 12x16 pixel dimensions
+4. Use size [12,16] and named geometric regions
 5. Focus on head and upper shoulders
-6. Use meaningful color tokens (s=skin, h=hair, e=eyes, etc.)
+6. Use meaningful color tokens (skin, hair, eyes, clothing, outline)
 
 Generate the pixelsrc content now:`;
   }
@@ -705,7 +705,7 @@ Requirements:
 1. Output ONLY valid pixelsrc JSONL - no explanations or markdown
 2. Include a palette definition first
 3. Include a sprite named "scene_${this.sanitizeName(context.name)}"
-4. Use 64x48 pixel dimensions (thumbnail size for faster generation)
+4. Use size [64,48] and named geometric regions (thumbnail size for faster generation)
 5. Include depth with foreground, midground, background
 6. Use atmospheric colors appropriate to the setting
 
@@ -740,8 +740,8 @@ Requirements:
 1. Output ONLY valid pixelsrc JSONL - no explanations or markdown
 2. Output a single palette definition line
 3. Use the name "${this.sanitizeName(context.name)}_palette"
-4. Include exactly ${colorCount} colors plus transparent (".")
-5. Use meaningful single-character tokens
+4. Include exactly ${colorCount} colors plus transparent ("_")
+5. Use meaningful descriptive color tokens
 6. Ensure good contrast between adjacent colors
 
 Generate the pixelsrc content now:`;

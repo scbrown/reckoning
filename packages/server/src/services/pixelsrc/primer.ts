@@ -1,109 +1,54 @@
 /**
- * Pixelsrc Format Primer
- *
- * A comprehensive primer teaching the pixelsrc JSONL format for AI generation.
- * This primer is prepended to generation prompts so the AI understands how to
- * produce valid .pxl source files.
+ * Pixelsrc regions-format primer used by AI generation prompts.
  */
-
 export const PIXELSRC_FORMAT_PRIMER = `# Pixelsrc Format Specification
 
-Pixelsrc is a JSONL-based format for defining pixel art. Each line is a valid JSON object representing a palette, sprite, variant, or composition.
-
-## File Structure
-
-A .pxl file consists of JSONL (JSON Lines) where each line is one of:
-- A palette definition (colors to use)
-- A sprite definition (pixel grid)
-- A variant definition (sprite modifications)
-- A composition definition (layered sprites)
+Pixelsrc defines pixel art with named geometric regions. Output JSONL: one complete JSON object per line, with palettes before sprites that reference them.
 
 ## Palette Definition
 
-Defines named colors using single-character tokens:
+A palette requires a name and a colors map. Use descriptive tokens; each region key must exist in its palette. Use "_" for transparent pixels.
 
-\`\`\`json
-{"type":"palette","name":"colors","colors":{".":"transparent","#":"#000000","r":"#FF0000","g":"#00FF00","b":"#0000FF","w":"#FFFFFF","y":"#FFFF00"}}
-\`\`\`
-
-Rules:
-- "type" must be "palette"
-- "name" is optional (defaults to "default")
-- "colors" maps single-character tokens to hex colors or "transparent"
-- Use lowercase letters, numbers, or symbols as tokens
-- "." is conventionally used for transparent/background
+{"type":"palette","name":"char_palette","colors":{"_":"transparent","outline":"#1a1a2e","skin":"#e6b89c","hair":"#4a3728","eyes":"#2d4a3e","clothing":"#3a5a8c"}}
 
 ## Sprite Definition
 
-Defines a pixel grid using palette tokens:
+A sprite requires type "sprite", a unique name, size [width,height], a palette reference, and a regions object mapping color tokens to shapes.
+Coordinates start at [0,0] in the top-left; x increases rightward and y downward. Keep shapes within the canvas. Unpainted pixels are transparent.
 
-\`\`\`json
-{"type":"sprite","name":"hero_idle","palette":"colors","grid":["...##...","..#rr#..","..#rr#..",".##rr##.","#rrrrrr#","..#rr#..","..#..#..","..##.##."]}
-\`\`\`
+Supported basic shapes:
+- rect: [x,y,width,height], a filled rectangle
+- stroke: [x,y,width,height], a rectangle outline
+- ellipse: [centerX,centerY,radiusX,radiusY]
+- circle: [centerX,centerY,radius]
+- polygon: [[x,y],...], at least three vertices
+- points: [[x,y],...], individual pixels
+- line: [[x,y],...], connected points
 
-Rules:
-- "type" must be "sprite"
-- "name" is the sprite identifier
-- "palette" references a palette by name
-- "grid" is an array of strings, one per row
-- All grid rows should have equal length
-- Each character in grid must exist in the referenced palette
+Use an explicit numeric z on overlapping regions; larger z paints on top. Do not rely on object key order. Reuse a token for multiple disconnected marks by using points or a union of shapes.
 
-## Variant Definition
+## Complete Portrait Example
 
-Modifies an existing sprite with palette swaps or transformations:
+{"type":"palette","name":"portrait_colors","colors":{"_":"transparent","outline":"#1a1a2e","skin":"#e6b89c","hair":"#4a3728","eyes":"#2d4a3e","clothing":"#3a5a8c"}}
+{"type":"sprite","name":"portrait_hero","size":[12,16],"palette":"portrait_colors","regions":{"outline":{"rect":[2,1,8,11],"z":0},"skin":{"rect":[3,3,6,8],"z":1},"hair":{"rect":[2,1,8,3],"z":2},"eyes":{"points":[[4,6],[7,6]],"z":3},"clothing":{"rect":[1,12,10,4],"z":1}}}
 
-\`\`\`json
-{"type":"variant","name":"hero_hurt","base":"hero_idle","swaps":{"r":"#FF6666"}}
-\`\`\`
+## Complete Scene Example
 
-Rules:
-- "type" must be "variant"
-- "name" is the variant identifier
-- "base" references the base sprite name
-- "swaps" maps palette tokens to new colors
+{"type":"palette","name":"scene_colors","colors":{"sky":"#91b7d9","mountains":"#74849a","ground":"#324d3c","light":"#ffe3a1"}}
+{"type":"sprite","name":"scene_valley","size":[64,48],"palette":"scene_colors","regions":{"sky":{"rect":[0,0,64,48],"z":0},"mountains":{"polygon":[[0,36],[24,12],[48,36]],"z":1},"ground":{"rect":[0,36,64,12],"z":2},"light":{"circle":[52,8,4],"z":1}}}
 
-## Composition Definition
+## Variants
 
-Layers multiple sprites together:
-
-\`\`\`json
-{"type":"composition","name":"hero_equipped","layers":[{"sprite":"hero_idle","x":0,"y":0},{"sprite":"sword","x":8,"y":4}]}
-\`\`\`
-
-Rules:
-- "type" must be "composition"
-- "name" is the composition identifier
-- "layers" is an array of layer objects
-- Each layer has "sprite" (name), "x" and "y" (position)
-- Later layers render on top of earlier ones
-
-## Best Practices
-
-1. **Small dimensions**: Keep sprites between 8x8 and 32x32 pixels for classic pixel art feel
-2. **Limited palette**: Use 4-16 colors per sprite for authentic retro aesthetics
-3. **Meaningful names**: Use descriptive names like "hero_idle", "tree_oak", "sword_iron"
-4. **Consistent tokens**: Reuse color tokens across related palettes
-5. **Animation frames**: Create related sprites with suffixes like "_frame1", "_frame2"
-
-## Example Complete File
-
-\`\`\`
-{"type":"palette","name":"char_palette","colors":{".":"transparent","#":"#1a1a2e","s":"#e6b89c","h":"#4a3728","c":"#3a5a8c","g":"#2d4a3e"}}
-{"type":"sprite","name":"portrait_base","palette":"char_palette","grid":["....####....","...#hhhh#...","..#hhhhhh#..",".#ssssssss#.",".#s#ss#ss#s.",".#ssssssss#.",".#ss#ss#ss#.","..#ssssss#..","...#cccc#...","...#cccc#...","...#c##c#...","....#..#...."]}
-{"type":"variant","name":"portrait_angry","base":"portrait_base","swaps":{"s":"#ffb6a3"}}
-\`\`\`
+For a color variation, reference the base sprite and override colors with palette:
+{"type":"variant","name":"portrait_angry","base":"portrait_hero","palette":{"skin":"#ffb6a3"}}
 
 ## Output Requirements
 
-When generating pixelsrc content:
-1. Output ONLY valid JSONL - one JSON object per line
-2. Start with palette definitions
-3. Follow with sprite definitions
-4. Add variants and compositions as needed
-5. Do not include comments, explanations, or markdown
-6. Ensure all referenced palettes and sprites exist
-7. Use consistent grid dimensions within a sprite
+1. Output ONLY valid JSONL, without comments, explanations, or markdown fences.
+2. Define palettes before sprites; ensure every palette reference and region token exists.
+3. Always include size and regions on each direct sprite.
+4. Use descriptive names and a limited palette of 4-16 colors for small sprites.
+5. Build scene depth with regions at explicit z levels in a single sprite.
 `;
 
 /**
@@ -122,12 +67,8 @@ Generate a character portrait following these guidelines:
 - **Palette**: 6-10 colors including skin tones, hair, clothing accent
 
 Portrait color conventions:
-- "." for transparent background
-- "s" for skin tones
-- "h" for hair
-- "e" for eyes
-- "c" for clothing/armor
-- "#" for outlines/shadows
+- "_" for transparent background
+- "skin", "hair", "eyes", "clothing", "outline" for meaningful region tokens
 `;
 
 /**
@@ -176,10 +117,9 @@ Standard palette structure:
 - 1-2 highlight colors
 
 Token naming conventions:
-- "." = transparent
-- "#" = darkest outline/shadow
-- Numbers 0-9 for grayscale gradient
-- Letters for specific colors (r=red, g=green, b=blue, etc.)
+- "_" = transparent
+- "outline", "shadow", "highlight" for value roles
+- Descriptive color or material names such as "skin", "hair", "grass", "stone"
 `;
 
 /**

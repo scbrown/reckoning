@@ -6,6 +6,9 @@ import {
   type PaletteGenerationContext,
 } from '../pixelsrc/generator.js';
 import { ClaudeCodeCLI } from '../ai/claude-cli.js';
+import sharp from 'sharp';
+import { PixelsrcRenderer } from '../pixelsrc/renderer.js';
+import { PIXELSRC_FORMAT_PRIMER, getPrimer } from '../pixelsrc/primer.js';
 import { Ok, Err } from '@reckoning/shared';
 
 // Mock ClaudeCodeCLI
@@ -60,8 +63,34 @@ describe('PixelsrcAIGenerator', () => {
       mood: 'determined',
     };
 
-    const mockPxlResponse = `{"type":"palette","name":"hero_palette","colors":{".":"transparent","#":"#1a1a2e","s":"#e6b89c","h":"#d4a84b","e":"#4a7bb5"}}
-{"type":"sprite","name":"portrait_hero","palette":"hero_palette","grid":["....####....","...#hhhh#...","..#hhhhhh#..",".#ssssssss#.",".#s#ss#ss#s.",".#ssssssss#."]}`;
+    const mockPxlResponse = PIXELSRC_FORMAT_PRIMER.split('\n')
+      .filter((line) => line.startsWith('{') &&
+        (line.includes('"name":"portrait_colors"') || line.includes('"name":"portrait_hero"')))
+      .join('\n');
+
+    it('snapshots region prompts without legacy syntax', () => {
+      for (const type of ['portrait', 'scene', 'palette'] as const) {
+        expect(getPrimer(type)).not.toMatch(/grid/i);
+        expect(getPrimer(type)).toMatchSnapshot(type);
+      }
+    });
+
+    it('validates and renders a mock-provider portrait with real WASM', async () => {
+      mockExecute.mockResolvedValue(Ok({ content: mockPxlResponse, durationMs: 1 }));
+      const result = await generator.generatePortrait(mockPortraitContext);
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.error.message);
+      const renderer = new PixelsrcRenderer();
+      await renderer.init();
+      const wasm = await import('@stiwi/pixelsrc-wasm');
+      expect(wasm.validate(result.value.source)).toEqual([]);
+      const { data, info } = await sharp(renderer.renderToPng(result.value.source, 'portrait_hero'))
+        .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      expect([info.width, info.height]).toEqual([12, 16]);
+      expect([...data.slice((6 * 12 + 4) * 4, (6 * 12 + 4) * 4 + 4)])
+        .toEqual([45, 74, 62, 255]);
+      expect(mockExecute.mock.calls[0][0].prompt).not.toMatch(/grid/i);
+    });
 
     it('should generate portrait successfully', async () => {
       mockExecute.mockResolvedValue(
@@ -126,7 +155,7 @@ describe('PixelsrcAIGenerator', () => {
     });
 
     it('should extract JSONL lines from mixed content', async () => {
-      const mixedResponse = `Here's your portrait:\n{"type":"palette","name":"test","colors":{}}\nSome explanation\n{"type":"sprite","name":"test","palette":"test","grid":[]}\nMore text`;
+      const mixedResponse = `Here's your portrait:\n{"type":"palette","name":"test","colors":{}}\nSome explanation\n{"type":"sprite","name":"test","palette":"test","size":[1,1],"regions":{}}\nMore text`;
 
       mockExecute.mockResolvedValue(
         Ok({ content: mixedResponse, durationMs: 1000 })
@@ -169,7 +198,7 @@ describe('PixelsrcAIGenerator', () => {
     };
 
     const mockPxlResponse = `{"type":"palette","name":"forest_palette","colors":{".":"transparent","#":"#0a1a0a","g":"#2d4a2d","t":"#1a2e1a","f":"#3a4a3a"}}
-{"type":"sprite","name":"scene_dark_forest","palette":"forest_palette","grid":["################","#tttttttttttttt#"]}`;
+{"type":"sprite","name":"scene_dark_forest","palette":"forest_palette","size":[64,48],"regions":{"t":{"rect":[0,0,64,48],"z":0}}}`;
 
     it('should generate scene successfully', async () => {
       mockExecute.mockResolvedValue(
