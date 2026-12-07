@@ -7,6 +7,7 @@
 
 import init, {
   render_to_png,
+  render_named_to_png,
   list_sprites,
   init_panic_hook,
 } from '@stiwi/pixelsrc-wasm';
@@ -171,7 +172,7 @@ export class PixelsrcRenderer {
    * Render a sprite to PNG bytes.
    *
    * If no sprite name is provided, renders the first sprite in the source.
-   * If a sprite name is provided, filters the source to render only that sprite.
+   * If a sprite name is provided, resolves it using the complete source.
    * Results are cached for performance.
    *
    * @param source - JSONL string containing pixelsrc definitions
@@ -211,12 +212,9 @@ export class PixelsrcRenderer {
     }
 
     try {
-      // If a specific sprite is requested, filter the source
-      const sourceToRender = spriteName
-        ? this.filterSourceForSprite(source, spriteName)
-        : source;
-
-      const png = render_to_png(sourceToRender);
+      const png = spriteName !== undefined
+        ? render_named_to_png(source, spriteName)
+        : render_to_png(source);
 
       if (!png || png.length === 0) {
         throw new PixelsrcRenderError(
@@ -254,78 +252,6 @@ export class PixelsrcRenderer {
   private getFirstSpriteName(source: string): string {
     const sprites = this.listSprites(source);
     return sprites[0] ?? 'unknown';
-  }
-
-  /**
-   * Filter source to include only palette definitions and the requested sprite.
-   *
-   * The WASM render_to_png() function renders the first sprite it finds.
-   * To render a specific sprite, we filter the source to include only:
-   * 1. All palette definitions (needed for color resolution)
-   * 2. The requested sprite definition
-   *
-   * @param source - Original JSONL source
-   * @param spriteName - Name of the sprite to keep
-   * @returns Filtered JSONL source
-   */
-  private filterSourceForSprite(source: string, spriteName: string): string {
-    const lines = source.split('\n').filter((line) => line.trim().length > 0);
-    const filteredLines: string[] = [];
-
-    for (const line of lines) {
-      try {
-        const parsed = JSON.parse(line);
-
-        // Keep all palette definitions
-        if (parsed.type === 'palette') {
-          filteredLines.push(line);
-          continue;
-        }
-
-        // Keep only the requested sprite
-        if (parsed.type === 'sprite' && parsed.name === spriteName) {
-          filteredLines.push(line);
-        }
-
-        // Keep variants and compositions that reference the sprite
-        if (
-          parsed.type === 'variant' &&
-          (parsed.name === spriteName || parsed.base === spriteName)
-        ) {
-          filteredLines.push(line);
-        }
-
-        if (parsed.type === 'composition' && parsed.name === spriteName) {
-          filteredLines.push(line);
-        }
-      } catch {
-        // Skip malformed lines
-      }
-    }
-
-    if (
-      !filteredLines.some((line) => {
-        try {
-          const parsed = JSON.parse(line);
-          return (
-            (parsed.type === 'sprite' ||
-              parsed.type === 'variant' ||
-              parsed.type === 'composition') &&
-            parsed.name === spriteName
-          );
-        } catch {
-          return false;
-        }
-      })
-    ) {
-      throw new PixelsrcRenderError(
-        `Sprite "${spriteName}" not found in source`,
-        source,
-        spriteName
-      );
-    }
-
-    return filteredLines.join('\n');
   }
 
   /**
