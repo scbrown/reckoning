@@ -177,6 +177,7 @@ export class PlayerView {
           <div class="player-view__narration" id="player-narration"></div>
 
           <div class="player-view__sidebar">
+            <a href="/trial.html?gameId=${encodeURIComponent(this.config.gameId)}&amp;playerId=${encodeURIComponent(this.config.characterId)}">View the trial</a>
             <div class="player-view__traits" id="player-traits">
               <div class="panel-header">Your Traits</div>
               <div class="traits-list" id="traits-list"></div>

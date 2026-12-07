@@ -91,6 +91,8 @@ export interface TrialTestimony {
   disposition: 'hostile' | 'neutral' | 'friendly';
   /** Trust level toward player (0-1) */
   trustLevel: number;
+  /** Named Pixelsrc variant of the accused as remembered by this witness. */
+  portraitVariant?: { name: string; palette: Record<string, string> };
 }
 
 /** The 10 verdict archetypes */
@@ -137,4 +139,12 @@ export interface Trial {
   /** Turn when trial was initiated */
   turn: number;
   createdAt: string;
+}
+
+/** Data for presenting a trial and its witness memories. */
+export interface TrialPresentation {
+  charges: TrialCharge[];
+  verdict: TrialVerdict;
+  testimony: TrialTestimony[];
+  portrait?: { characterId: string; characterName: string; source: string; spriteName: string };
 }

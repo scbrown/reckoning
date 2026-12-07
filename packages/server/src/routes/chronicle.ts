@@ -15,6 +15,7 @@ import { ScenarioGenerator } from '../services/chronicle/scenario-generator.js';
 import { ChronicleNarrator } from '../services/chronicle/narrator.js';
 import { VerdictClassifier } from '../services/chronicle/trial.js';
 import { ChronicleRepository } from '../db/repositories/chronicle-repository.js';
+import { buildTrialTestimony } from '../services/chronicle/testimony.js';
 import { MemoryJournalRepository } from '../db/repositories/memory-journal-repository.js';
 
 // =============================================================================
@@ -662,6 +663,7 @@ export async function chronicleRoutes(fastify: FastifyInstance) {
         return reply.send({
           charges,
           verdict,
+          ...await buildTrialTestimony(db, gameId, playerId, events),
           patterns,
           reputation,
           chronicleEntryCount: chronicleEntries.length,

@@ -119,6 +119,7 @@ export type {
   TrialPhase,
   TrialCharge,
   TrialTestimony,
+  TrialPresentation,
   VerdictArchetype,
   TrialVerdict,
   Trial,
