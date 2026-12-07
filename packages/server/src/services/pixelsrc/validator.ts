@@ -82,6 +82,17 @@ const validationSchema = z.object({
   errors: z.array(diagnosticSchema),
   warnings: z.array(diagnosticSchema),
 });
+function toDiagnostic(raw: z.infer<typeof diagnosticSchema>): ValidationError {
+  const diagnostic: ValidationError = { message: raw.message };
+  if (raw.line !== undefined) diagnostic.line = raw.line;
+  if (raw.column !== undefined) diagnostic.column = raw.column;
+  if (raw.source !== undefined) diagnostic.source = raw.source;
+  if (raw.code !== undefined) diagnostic.code = raw.code;
+  if (raw.context !== undefined) diagnostic.context = raw.context;
+  if (raw.suggestion !== undefined) diagnostic.suggestion = raw.suggestion;
+  return diagnostic;
+}
+
 type WasmValidateFn = (source: string) => string;
 
 // Lazy-loaded WASM module reference
@@ -204,8 +215,8 @@ export class PixelsrcValidator {
       const result = validationSchema.parse(JSON.parse(wasmValidate(source)));
       return {
         valid: result.valid && result.errors.length === 0,
-        errors: result.errors,
-        warnings: result.warnings,
+        errors: result.errors.map(toDiagnostic),
+        warnings: result.warnings.map(toDiagnostic),
       };
     } catch (error) {
       // Handle WASM runtime errors
