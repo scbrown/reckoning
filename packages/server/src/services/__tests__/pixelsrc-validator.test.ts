@@ -2,9 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PixelsrcValidator, _resetModuleState } from '../pixelsrc/validator.js';
 
 // Mock @stiwi/pixelsrc-wasm module
-vi.mock('@stiwi/pixelsrc-wasm', () => ({
-  validate: vi.fn(),
-}));
+vi.mock('@stiwi/pixelsrc-wasm', () => {
+  const validate = vi.fn();
+  return {
+    default: vi.fn(),
+    validate,
+    validate_json: (source: string) => {
+      const diagnostics = validate(source) as Array<{ severity: string }>;
+      return JSON.stringify({
+        valid: !diagnostics.some(d => d.severity === 'error'),
+        errors: diagnostics.filter(d => d.severity === 'error'),
+        warnings: diagnostics.filter(d => d.severity === 'warning'),
+      });
+    },
+  };
+});
 
 // Get the mocked validate function
 import { validate as wasmValidate } from '@stiwi/pixelsrc-wasm';

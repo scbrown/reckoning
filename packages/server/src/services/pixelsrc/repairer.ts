@@ -66,12 +66,10 @@ function buildRepairPrompt(
   validationResult: ValidationResult,
   context: RepairContext
 ): string {
-  const errorList = validationResult.errors
-    .map((e) => {
-      const location = e.line ? `Line ${e.line}${e.column ? `:${e.column}` : ''}` : 'Unknown location';
-      return `- ${location}: ${e.message}${e.code ? ` (${e.code})` : ''}`;
-    })
-    .join('\n');
+  const diagnostics = JSON.stringify({
+    errors: validationResult.errors,
+    warnings: validationResult.warnings,
+  }, null, 2);
 
   const contextInfo = [];
   if (context.description) {
@@ -95,8 +93,8 @@ Common object types:
 - {"type": "palette", "name": "...", "colors": {"--name": "#hex", ...}}
 - {"type": "sprite", "name": "...", "width": N, "height": N, "pixels": [...]}
 
-Validation errors:
-${errorList}
+Validation diagnostics (JSON; line and column are 1-based):
+${diagnostics}
 ${contextSection}
 Invalid source:
 \`\`\`
@@ -104,7 +102,7 @@ ${source}
 \`\`\`
 
 Instructions:
-1. Fix ALL the validation errors listed above
+1. Fix ALL the validation errors and warnings listed above, using codes, locations, context and suggestions
 2. Preserve the original intent of the pixel art
 3. Output ONLY the corrected pixelsrc source (no explanations)
 4. Each line must be valid JSON
