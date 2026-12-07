@@ -5,6 +5,10 @@
  * Validates .pxl source and returns structured errors and warnings.
  */
 
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { z } from 'zod';
+
 /**
  * Severity level for validation diagnostics.
  */
@@ -25,6 +29,8 @@ export interface ValidationError {
   source?: string;
   /** Error code for programmatic handling */
   code?: string;
+  context?: string;
+  suggestion?: string;
 }
 
 /**
@@ -42,6 +48,8 @@ export interface ValidationWarning {
   source?: string;
   /** Warning code for programmatic handling */
   code?: string;
+  context?: string;
+  suggestion?: string;
 }
 
 /**
@@ -60,17 +68,32 @@ export interface ValidationResult {
  * Raw diagnostic from the WASM validator.
  * This interface represents the expected output from @pixelsrc/wasm validate().
  */
-interface WasmDiagnostic {
-  severity: 'error' | 'warning';
-  message: string;
-  line?: number;
-  column?: number;
-  source?: string;
-  code?: string;
+const diagnosticSchema = z.object({
+  message: z.string(),
+  line: z.number().int().positive().optional(),
+  column: z.number().int().positive().optional(),
+  source: z.string().optional(),
+  code: z.string().optional(),
+  context: z.string().optional(),
+  suggestion: z.string().optional(),
+});
+const validationSchema = z.object({
+  valid: z.boolean(),
+  errors: z.array(diagnosticSchema),
+  warnings: z.array(diagnosticSchema),
+});
+function toDiagnostic(raw: z.infer<typeof diagnosticSchema>): ValidationError {
+  const diagnostic: ValidationError = { message: raw.message };
+  if (raw.line !== undefined) diagnostic.line = raw.line;
+  if (raw.column !== undefined) diagnostic.column = raw.column;
+  if (raw.source !== undefined) diagnostic.source = raw.source;
+  if (raw.code !== undefined) diagnostic.code = raw.code;
+  if (raw.context !== undefined) diagnostic.context = raw.context;
+  if (raw.suggestion !== undefined) diagnostic.suggestion = raw.suggestion;
+  return diagnostic;
 }
 
-// Type for the WASM validate function
-type WasmValidateFn = (source: string) => WasmDiagnostic[];
+type WasmValidateFn = (source: string) => string;
 
 // Lazy-loaded WASM module reference
 let wasmValidate: WasmValidateFn | null = null;
@@ -100,7 +123,9 @@ async function loadWasmModule(): Promise<WasmValidateFn | null> {
   try {
     // Dynamic import to allow graceful failure when package not installed
     const wasm = await import('@stiwi/pixelsrc-wasm');
-    wasmValidate = wasm.validate as unknown as WasmValidateFn;
+    const bytes = readFileSync(createRequire(import.meta.url).resolve('@stiwi/pixelsrc-wasm/pkg/pixelsrc_bg.wasm'));
+    await wasm.default({ module_or_path: bytes });
+    wasmValidate = wasm.validate_json;
     return wasmValidate;
   } catch (error) {
     wasmLoadError = error instanceof Error ? error : new Error(String(error));
@@ -187,31 +212,11 @@ export class PixelsrcValidator {
     }
 
     try {
-      // Call the WASM validate function
-      const diagnostics: WasmDiagnostic[] = wasmValidate(source);
-
-      // Separate errors from warnings
-      const errors: ValidationError[] = [];
-      const warnings: ValidationWarning[] = [];
-
-      for (const diag of diagnostics) {
-        const diagnostic: ValidationError = { message: diag.message };
-        if (diag.line !== undefined) diagnostic.line = diag.line;
-        if (diag.column !== undefined) diagnostic.column = diag.column;
-        if (diag.source !== undefined) diagnostic.source = diag.source;
-        if (diag.code !== undefined) diagnostic.code = diag.code;
-
-        if (diag.severity === 'error') {
-          errors.push(diagnostic);
-        } else {
-          warnings.push(diagnostic as ValidationWarning);
-        }
-      }
-
+      const result = validationSchema.parse(JSON.parse(wasmValidate(source)));
       return {
-        valid: errors.length === 0,
-        errors,
-        warnings,
+        valid: result.valid && result.errors.length === 0,
+        errors: result.errors.map(toDiagnostic),
+        warnings: result.warnings.map(toDiagnostic),
       };
     } catch (error) {
       // Handle WASM runtime errors
