@@ -42,6 +42,7 @@ test('trial keeps charges, testimony and verdict when WASM cannot load', async (
   const trial = await (await request.get(`http://127.0.0.1:3187/api/chronicle/trial/${fixture.gameId}/hero`)).json();
   let wasmRequests = 0;
   await page.route('**/*.wasm*', route => {
+    if (route.request().resourceType() !== 'fetch') return route.continue();
     wasmRequests += 1;
     return route.abort();
   });
