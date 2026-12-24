@@ -7,6 +7,7 @@
  * URL: /game/:id/view/party
  */
 
+import { CharacterCard } from './components/character-card.js';
 import { NarrationDisplay, SpeechBubble } from './components/shared/index.js';
 import { SSEService } from './services/sse/index.js';
 import { TTSService } from './services/tts/index.js';
@@ -45,7 +46,7 @@ const connectionText = document.getElementById('connection-text');
 // Services
 // =============================================================================
 
-const sseService = new SSEService();
+const sseService = new SSEService({ eventsUrl: (id) => `/api/view/${id}/party/events` });
 const ttsService = new TTSService({ autoPlay: true });
 
 // =============================================================================
@@ -140,11 +141,10 @@ function updateAreaName(state: PartyViewState): void {
 }
 
 function updateSceneInfo(state: PartyViewState): void {
-  if (sceneNameEl) {
-    sceneNameEl.textContent = state.scene?.name ?? '';
-  }
-  if (sceneMoodEl) {
-    sceneMoodEl.textContent = state.scene?.mood ?? '';
+  for (const [element, text] of [[sceneNameEl, state.scene?.name], [sceneMoodEl, state.scene?.mood]] as const) {
+    if (!element) continue;
+    element.textContent = text ?? '';
+    element.hidden = !text;
   }
 }
 
@@ -183,49 +183,63 @@ function updateNarration(state: PartyViewState): void {
   narrationDisplay?.update(narrativeHistory as unknown as import('./state/types.js').NarrativeEntry[]);
 }
 
-function updateAvatars(state: PartyViewState): void {
-  if (!avatarStageEl) return;
+function updateParty(state: PartyViewState): void {
+  avatarStageEl?.replaceChildren(...state.avatars.map(({ id, name, role, health, maxHealth }) => {
+    const percent = CharacterCard.calculateHealthPercent({ health, maxHealth });
+    const element = (tag: string, className: string, ...content: (string | Node)[]): HTMLElement => {
+      const made = document.createElement(tag);
+      made.className = className;
+      made.append(...content);
+      return made;
+    };
+    const fill = element('span', CharacterCard.getHealthClass(percent));
+    fill.style.width = `${percent}%`;
 
-  // Clear existing avatars
-  avatarStageEl.innerHTML = '';
+    const portrait = element('div', 'party-member-portrait', name.charAt(0).toUpperCase());
+    portrait.setAttribute('aria-hidden', 'true');
+    const member = element('li', 'party-member',
+      portrait,
+      element('div', 'party-member-text',
+        element('div', 'party-member-name', name),
+        element('div', 'party-member-role', role),
+        element('div', 'party-member-health',
+          element('div', 'party-member-bar', fill),
+          element('span', '', `${health} / ${maxHealth}`),
+        ),
+      ),
+    );
+    member.setAttribute('data-character-id', id);
+    return member;
+  }));
+}
 
-  // Create avatar for each party member
-  for (const avatar of state.avatars) {
-    const container = document.createElement('div');
-    container.className = 'avatar-container';
-    container.setAttribute('data-character-id', avatar.id);
+/**
+ * Show as many of the newest beats as fit, each from its first line. Nobody scrolls on this
+ * screen, so a newest beat that is longer than the screen gets smaller letters.
+ */
+function fitStory(): void {
+  const box = narrationDisplayEl?.querySelector<HTMLElement>('.narration-entries');
+  const beats = Array.from(box?.querySelectorAll<HTMLElement>('.narrative-entry') ?? []);
+  const newest = beats[beats.length - 1];
+  if (!box || !newest) return;
 
-    // Create avatar placeholder (canvas styled in CSS)
-    const canvas = document.createElement('canvas');
-    canvas.className = 'avatar-canvas';
-    canvas.width = 64;
-    canvas.height = 64;
-
-    // Draw a simple placeholder circle with first letter
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#333';
-      ctx.fillRect(0, 0, 64, 64);
-      ctx.fillStyle = '#667eea';
-      ctx.beginPath();
-      ctx.arc(32, 32, 24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 24px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(avatar.name.charAt(0).toUpperCase(), 32, 32);
-    }
-    container.appendChild(canvas);
-
-    // Create name label
-    const nameLabel = document.createElement('div');
-    nameLabel.className = 'avatar-name';
-    nameLabel.textContent = avatar.name;
-    container.appendChild(nameLabel);
-
-    avatarStageEl.appendChild(container);
+  box.style.paddingBottom = '0';
+  for (let size = 100; size >= 40; size -= 5) {
+    box.style.fontSize = `${size}%`;
+    if (newest.offsetHeight <= box.clientHeight) break;
   }
+  const end = newest.offsetTop + newest.offsetHeight;
+  const first = beats.find(({ offsetTop }) => end - offsetTop <= box.clientHeight) ?? newest;
+  box.style.paddingBottom = `${Math.max(0, box.clientHeight - (end - first.offsetTop))}px`;
+  box.scrollTop = first.offsetTop;
+}
+
+function show(state: PartyViewState): void {
+  updateAreaName(state);
+  updateSceneInfo(state);
+  updateParty(state);
+  updateNarration(state);
+  fitStory();
 }
 
 // =============================================================================
@@ -233,19 +247,15 @@ function updateAvatars(state: PartyViewState): void {
 // =============================================================================
 
 function setupSSEHandlers(): void {
-  // State updates
-  sseService.on('state_changed', () => {
-    // Refresh state on any state change
+  // This stream says only that there is something new
+  sseService.on('view_changed', () => {
     if (gameId) {
       const refresh = ++refreshes;
       fetchPartyViewState(gameId)
         .then(state => {
           if (refresh !== refreshes) return;
-          updateAreaName(state);
-          updateSceneInfo(state);
-          updateNarration(state);
+          show(state);
           speakNewNarration(state);
-          updateAvatars(state);
         })
         .catch(err => console.error('[PartyView] Failed to refresh state:', err));
     }
@@ -332,10 +342,8 @@ async function initialize(): Promise<void> {
 
     // Render initial state
     showMainView();
-    updateAreaName(state);
-    updateSceneInfo(state);
-    updateNarration(state);
-    updateAvatars(state);
+    show(state);
+    window.addEventListener('resize', fitStory);
 
     console.log('[PartyView] Initialization complete');
   } catch (error) {

@@ -19,6 +19,7 @@ export class NarratorOutput {
   private state: GameStateManager;
   private entries: HTMLElement | null = null;
   private autoScroll: boolean = true;
+  private resizes: ResizeObserver | null = null;
   private unsubscribe: (() => void) | null = null;
   /** The beats that are shown now, by their ids */
   private shown: string[] = [];
@@ -55,6 +56,14 @@ export class NarratorOutput {
     `;
 
     this.entries = this.container.querySelector('.narrator-entries');
+
+    // The newest line stays in view when the window gets smaller.
+    if (this.entries && typeof ResizeObserver !== 'undefined') {
+      this.resizes = new ResizeObserver(() => {
+        if (this.autoScroll) this.scrollToBottom();
+      });
+      this.resizes.observe(this.entries);
+    }
 
     // Set up auto-scroll toggle
     const checkbox = this.container.querySelector('.auto-scroll-toggle input') as HTMLInputElement;
@@ -167,6 +176,8 @@ export class NarratorOutput {
    * Cleanup
    */
   destroy(): void {
+    this.resizes?.disconnect();
+    this.resizes = null;
     if (this.unsubscribe) {
       this.unsubscribe();
       this.unsubscribe = null;

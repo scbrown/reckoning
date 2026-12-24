@@ -52,6 +52,8 @@ export async function beginAdventure(page: Page): Promise<string> {
   await page.fill('#player-name-input', 'Aldric');
   await page.click('#new-game-next-btn');
   for (const [name, job] of [['Mira', 'Healer'], ['Bram', 'Guard']]) {
+    // The page moves the cursor there a moment after it opens, away from any other field.
+    await expect(page.locator('#member-name-input')).toBeFocused();
     await page.fill('#member-name-input', name!);
     await page.fill('#member-class-input', job!);
     await page.click('#add-member-btn');

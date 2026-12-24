@@ -262,6 +262,12 @@ async function handleRouteChange(route: Route): Promise<void> {
   } else if (route.path === 'game' && route.params) {
     const { gameId, view, characterId } = route.params;
 
+    if (view === 'party') {
+      // The table has a page of its own, so nothing of the DM's is loaded for it here.
+      window.location.href = `/party-view.html?gameId=${gameId}`;
+      return;
+    }
+
     // Load game from ID if not already loaded
     if (stateManager?.getState().gameId !== gameId) {
       console.log('[Main] Loading game from URL:', gameId);
@@ -285,10 +291,6 @@ async function handleRouteChange(route: Route): Promise<void> {
 
     if (view === 'dm') {
       mountDMView();
-    } else if (view === 'party') {
-      // Redirect to standalone party view (designed for TV/projector)
-      window.location.href = `/party-view.html?gameId=${gameId}`;
-      return;
     } else if (view === 'player' && characterId) {
       mountPlayerView(gameId, characterId);
     }

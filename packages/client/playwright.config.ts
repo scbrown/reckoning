@@ -12,7 +12,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   // These need their own servers: run them with `pnpm run test:e2e:trial`, `test:e2e:new-game` and `test:e2e:five-beats`.
-  testIgnore: ['trial.spec.ts', 'new-game.spec.ts', 'five-beats.spec.ts', 'reload.spec.ts'],
+  testIgnore: ['trial.spec.ts', 'new-game.spec.ts', 'five-beats.spec.ts', 'reload.spec.ts', 'both-screens.spec.ts'],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
