@@ -11,7 +11,7 @@ const WRITING_MS = 2500;
 /** Set to a folder to keep pictures of the played game. */
 const PICTURES = process.env.FIVE_BEATS_PICTURES;
 
-const folder = mkdtempSync(join(tmpdir(), 'reckoning-five-beats-'));
+let folder: string;
 let server: ChildProcess | undefined;
 
 async function startServer(): Promise<void> {
@@ -42,7 +42,10 @@ async function picture(page: Page, name: string): Promise<void> {
   if (PICTURES) await page.screenshot({ path: join(PICTURES, `${name}.png`) });
 }
 
-test.beforeAll(startServer);
+test.beforeAll(async () => {
+  folder = mkdtempSync(join(tmpdir(), 'reckoning-five-beats-'));
+  await startServer();
+});
 test.afterAll(async () => {
   await stopServer();
   rmSync(folder, { recursive: true, force: true });
