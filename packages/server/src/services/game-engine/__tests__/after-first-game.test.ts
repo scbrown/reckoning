@@ -191,11 +191,12 @@ describe('after the first game with the real storyteller', () => {
       expect(saved()[0]!.targetId).toBe(target);
     });
 
-    it('is found quickly in a long text', async () => {
+    it('is found in a long text without reading it over and over', async () => {
       const long = `${'The river runs past the old mill and the reeds whisper. '.repeat(80)}Tamsin helps Mira up.`;
-      const started = performance.now();
+      const read = vi.spyOn(engine['eventBuilder'], 'inferAction');
       await engine.inject(game.id, long, 'npc_action');
-      expect(performance.now() - started).toBeLessThan(1000);
+      const lengths = read.mock.calls.map(([words]) => words.length);
+      expect(lengths.reduce((sum, length) => sum + length, 0)).toBeLessThan(20 * long.length);
       expect(saved()[0]).toMatchObject({ actorId: PEDDLER, targetId: ids.Mira });
     });
 

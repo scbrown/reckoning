@@ -262,13 +262,16 @@ export class EventBuilder {
    */
   private whoDoesTheDeed(told: string, named: Mention[]): ActorRef | undefined {
     const action = this.inferAction(told);
-    if (!action) return undefined;
-    // The verb is where the words, read one by one, first tell of this deed.
-    const verb = [...told.matchAll(/\S+/g)]
+    const telling = action && [...told.matchAll(/[^.!?\n]+[.!?\n]*/g)]
+      .find(([sentence]) => this.inferAction(sentence) === action);
+    if (!telling) return undefined;
+    const [sentence] = telling;
+    const start = telling.index;
+    // The verb is where the sentence, read word by word, first tells of this deed.
+    const verb = start + ([...sentence.matchAll(/\S+/g)]
       .map(word => word.index + word[0].length)
-      .find(end => this.inferAction(told.slice(0, end)) === action) ?? told.length;
-    const start = Math.max(...[...told.slice(0, verb).matchAll(/[.!?\n]\s/g)].map(({ index }) => index + 1), 0);
-    const goesOn = /^\s*(he|she|they)\b/i.test(told.slice(start));
+      .find(end => this.inferAction(sentence.slice(0, end)) === action) ?? sentence.length);
+    const goesOn = /^\s*(he|she|they)\b/i.test(sentence);
     const before = named.filter(({ at }) => at < verb && (goesOn || at >= start));
     const acts = before.find(({ at }) => !MEANWHILE.test(told.slice(0, at)) && !BESIDE.test(told.slice(0, at)));
     return (acts ?? before[0])?.who;
