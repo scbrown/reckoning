@@ -59,7 +59,7 @@ export class DMEditor {
             placeholder="${EMPTY_EDITOR}"></textarea>
           <div class="dm-editor-loading" role="alert" aria-live="assertive" style="display: none;">
             <span class="spinner" aria-hidden="true"></span>
-            <span>Generating...</span>
+            <span class="dm-editor-notice"></span>
           </div>
         </div>
         <div class="dm-editor-meta" aria-label="Content metadata">
@@ -103,7 +103,12 @@ export class DMEditor {
 
     // Update loading state
     if (loadingEl && this.textarea) {
-      const isGenerating = state.editorState?.status === 'generating' || state.isLoading;
+      const isWriting = state.editorState?.status === 'generating';
+      const isGenerating = isWriting || state.isLoading;
+      const notice = loadingEl.querySelector('.dm-editor-notice');
+      if (notice) {
+        notice.textContent = isWriting ? 'The next beat is being written...' : 'One moment...';
+      }
       loadingEl.style.display = isGenerating ? 'flex' : 'none';
       this.textarea.style.display = isGenerating ? 'none' : 'block';
       // Update aria-busy to indicate loading state to screen readers

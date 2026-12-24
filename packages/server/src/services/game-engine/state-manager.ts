@@ -10,6 +10,7 @@ import type {
   EventType,
   GameState,
   DMEditorState,
+  GeneratedContent,
 } from '@reckoning/shared';
 import {
   GameRepository,
@@ -121,7 +122,28 @@ export class StateManager {
   updateEditorState(gameId: string, state: DMEditorState): void {
     // Save to database
     this.editorRepo.set(gameId, state);
+    this.tellEditorState(gameId, state);
+  }
 
+  /**
+   * Let a beat wait for the DM. It is saved, so it also waits after a restart.
+   */
+  offerBeat(gameId: string, beat: GeneratedContent): void {
+    this.editorRepo.setBeat(gameId, beat);
+    this.tellEditorState(gameId, this.getEditorState(gameId));
+  }
+
+  /**
+   * Get the beat that waits for the DM, or null when it was saved without who did what
+   */
+  getOfferedBeat(gameId: string): GeneratedContent | null {
+    return this.editorRepo.getBeat(gameId);
+  }
+
+  /**
+   * Broadcast the editor state
+   */
+  private tellEditorState(gameId: string, state: DMEditorState): void {
     // Convert to SSE format and broadcast
     const sseState: SSEDMEditorState = {
       pending: state.pending !== null,

@@ -340,9 +340,9 @@ export class DMView {
 
     // Listen for generation events
     this.unsubscribers.push(
+      // While the next beat is written the editor says so. The story stays in view.
       sseService.on('generation_started', () => {
         console.log('[DMView] Generation started');
-        this.callbacks.onShowLoading(true, 'Generating scene...', 'The AI is crafting your story');
       }),
       sseService.on('generation_complete', () => {
         console.log('[DMView] Generation complete');

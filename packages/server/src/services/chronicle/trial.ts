@@ -39,6 +39,21 @@ export interface EvidenceSummary {
   trajectory: 'improving' | 'declining' | 'stable' | 'erratic';
 }
 
+/**
+ * The deeds that are heard at the trial. The scene a game opens on is none: nobody has done
+ * anything but arrive.
+ *
+ * @param events - What the player did
+ * @param first - The first beat of the game, whoever acts in it
+ */
+export function withoutOpeningScene(
+  events: CanonicalEvent[],
+  first: CanonicalEvent | undefined
+): CanonicalEvent[] {
+  if (!first || (first.eventType !== 'narration' && first.action !== 'enter_location')) return events;
+  return events.filter(({ id }) => id !== first.id);
+}
+
 // =============================================================================
 // Verdict Classifier
 // =============================================================================
@@ -399,7 +414,7 @@ const POSITIVE_ACTIONS = new Set([
   'help', 'befriend', 'persuade',
 ]);
 
-const NEGATIVE_ACTIONS = new Set([
+export const NEGATIVE_ACTIONS: ReadonlySet<string> = new Set([
   'kill', 'execute', 'attack_first', 'threaten', 'torture',
   'lie', 'deceive', 'break_promise', 'withhold_info',
   'betray', 'insult', 'intimidate', 'bribe', 'steal',

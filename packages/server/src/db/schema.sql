@@ -137,7 +137,8 @@ CREATE TABLE IF NOT EXISTS saves (
 -- Editor state table
 CREATE TABLE IF NOT EXISTS editor_state (
   game_id TEXT PRIMARY KEY REFERENCES games(id),
-  pending_content TEXT,  -- JSON GeneratedContent
+  pending_content TEXT,  -- the words of the waiting beat
+  pending_beat TEXT,  -- JSON GeneratedContent: the waiting beat with who did what and who saw it
   edited_content TEXT,
   status TEXT DEFAULT 'empty',
   updated_at TEXT DEFAULT (datetime('now'))

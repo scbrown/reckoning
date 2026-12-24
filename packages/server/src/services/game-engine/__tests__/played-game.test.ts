@@ -54,6 +54,7 @@ describe('a played game', () => {
       const offered = engine.getPendingContent(game.id);
       expect(offered, `beat ${beat} was not offered`).not.toBeNull();
       await engine.submit(game.id, { type: 'ACCEPT' });
+      await engine.nextBeat(game.id);
       expect(engine.getPendingContent(game.id)?.id).not.toBe(offered!.id);
     }
 
@@ -74,6 +75,7 @@ describe('a played game', () => {
     const again = engineWith(new MockAIProvider());
     await again.generateNext(game.id);
     await again.submit(game.id, { type: 'ACCEPT' });
+    await again.nextBeat(game.id);
     expect(again.getPendingContent(game.id)).not.toBeNull();
   });
 
@@ -82,6 +84,7 @@ describe('a played game', () => {
     await engine.generateNext(game.id);
     for (let beat = 0; beat < 3; beat++) {
       await engine.submit(game.id, { type: 'ACCEPT' });
+      await engine.nextBeat(game.id);
     }
 
     for (const beat of savedBeats(game.id)) {
@@ -97,6 +100,7 @@ describe('a played game', () => {
     await engine.generateNext(game.id);
     for (let beat = 0; beat < 3; beat++) {
       await engine.submit(game.id, { type: 'ACCEPT' });
+      await engine.nextBeat(game.id);
     }
 
     const events = new EventRepository(db);
@@ -105,7 +109,7 @@ describe('a played game', () => {
     const deeds = events.findByActor(game.id, 'player', game.playerId);
     const { testimony } = await buildTrialTestimony(db, game.id, game.playerId, deeds);
     expect(testimony.length).toBeGreaterThan(0);
-    expect(testimony[0]!.content).toContain(deeds[0]!.content);
+    expect(testimony[0]!.content).toContain('I saw how you put your shoulder to the wheel until it rolls free.');
   });
 
   it('lets companions chosen for the new game witness and testify', async () => {

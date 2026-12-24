@@ -61,4 +61,13 @@ describe('DMEditor', () => {
     show({});
     expect(textarea.placeholder).toContain('AI will generate content here');
   });
+
+  it('says that the next beat is being written', () => {
+    show({ isLoading: true, editorState: { pending: null, editedContent: null, status: 'generating' } });
+    const notice = container.querySelector<HTMLElement>('.dm-editor-loading')!;
+    expect(notice.style.display).toBe('flex');
+    expect(notice.textContent).toContain('The next beat is being written');
+    show(offered('1', 'Rain falls.'));
+    expect(notice.style.display).toBe('none');
+  });
 });

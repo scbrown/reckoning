@@ -44,7 +44,6 @@ import {
   EmergenceObserver,
   EmergenceNotificationService,
   EventBuilder,
-  type ActorRef,
   type AIStructuredMetadata,
   type BuildFromGenerationParams,
 } from '../events/index.js';
@@ -86,7 +85,7 @@ export type NewPartyMember = Pick<CreateCharacterInput, 'name' | 'description' |
  */
 type Deed = Pick<
   CanonicalEvent,
-  'speaker' | 'action' | 'actorType' | 'actorId' | 'targetType' | 'targetId' | 'witnesses' | 'tags'
+  'eventType' | 'speaker' | 'action' | 'actorType' | 'actorId' | 'targetType' | 'targetId' | 'witnesses' | 'tags'
 >;
 
 /**
@@ -99,15 +98,6 @@ export interface GameEngineDeps {
   /** Enable scene management (optional - scenes are not required) */
   enableScenes?: boolean;
 }
-
-// =============================================================================
-// Pending Content Store
-// =============================================================================
-
-/**
- * In-memory storage for pending generated content (keyed by gameId)
- */
-const pendingContentStore: Map<string, GeneratedContent> = new Map();
 
 // =============================================================================
 // GameEngine Class
@@ -400,9 +390,6 @@ export class GameEngine {
       return;
     }
 
-    // Store pending content
-    pendingContentStore.set(gameId, result.value);
-
     // Broadcast generation complete with eventType and metadata
     this.broadcaster.broadcast(gameId, {
       type: 'generation_complete',
@@ -412,12 +399,7 @@ export class GameEngine {
       metadata: result.value.metadata,
     });
 
-    // Update editor state with pending content
-    this.stateManager.updateEditorState(gameId, {
-      pending: result.value.content,
-      editedContent: null,
-      status: 'editing',
-    });
+    this.stateManager.offerBeat(gameId, result.value);
   }
 
   /**
@@ -636,7 +618,24 @@ export class GameEngine {
    * @returns Pending content or null
    */
   getPendingContent(gameId: string): GeneratedContent | null {
-    return pendingContentStore.get(gameId) ?? null;
+    const beat = this.stateManager.getOfferedBeat(gameId);
+    if (beat) return beat;
+
+    // An older version saved only the words, so they are read like those of the DM.
+    const { pending: content } = this.stateManager.getEditorState(gameId);
+    const game = content ? this.gameRepo.findById(gameId) : null;
+    if (!content || !game) return null;
+    const { eventType, ...metadata } = this.readDeed(game, content, 'narration');
+    return { id: `waiting-${gameId}`, generationType: 'dm_continuation', eventType, content, metadata };
+  }
+
+  /**
+   * Wait until the next beat, asked for when the last one was saved, is there or has failed
+   *
+   * @param gameId - ID of the game
+   */
+  async nextBeat(gameId: string): Promise<void> {
+    await this.eventLoop.waitForPending(gameId);
   }
 
   /**
@@ -678,56 +677,87 @@ export class GameEngine {
    * Work out who did what, and who saw it, in the beat that is being saved.
    *
    * The storyteller already said so for the beat it offered. When the DM
-   * changed the words, or wrote the beat, the words are read again.
+   * changed the words, the words are read again.
    */
-  private describeDeed(
-    game: GameState,
-    content: string,
-    eventType: EventType,
-    offered?: GeneratedContent,
-    speaker?: string
-  ): Deed {
-    if (offered && offered.content === content) {
-      const { suggestedActions: _, sceneBoundarySuggestion: __, ...deed } = offered.metadata;
-      return { witnesses: [], ...deed };
+  private describeDeed(game: GameState, content: string, offered: GeneratedContent): Deed {
+    const { eventType, metadata: was } = offered;
+    if (offered.content === content) {
+      const { suggestedActions: _, sceneBoundarySuggestion: __, ...deed } = was;
+      return { eventType, witnesses: [], ...deed };
     }
 
-    const was = offered?.metadata ?? {};
+    const { npcsPresent, partyMembers } = this.whoIsPresent(game);
     // Reworded, a deed is still the one the storyteller named. Only new words for another
     // deed change it.
     const written = this.eventBuilder.inferAction(content);
-    const reworded = offered && written === this.eventBuilder.inferAction(offered.content);
+    const reworded = written === this.eventBuilder.inferAction(offered.content);
     const action = (reworded ? was.action : undefined) ?? written ?? was.action;
     const metadata: AIStructuredMetadata = {};
     if (action) metadata.action = action;
-    const present = this.whoIsPresent(game);
+
     // The storyteller knows best who acts, unless the DM's words name someone else.
-    const actsIn = (words: string): ActorRef | undefined =>
-      this.eventBuilder.whoActs(words, eventType, present.partyMembers);
-    const doer = actsIn(content);
-    const sameActor = !speaker && (!doer || doer.id === (offered && actsIn(offered.content))?.id);
+    const told = this.eventBuilder.typeOfDeed(content, partyMembers, npcsPresent) ?? eventType;
+    const actsIn = (words: string, type: EventType): string | undefined => {
+      const who = this.eventBuilder.whoActs(words, type, partyMembers, npcsPresent);
+      return who?.type === 'player' ? game.playerId : who?.id;
+    };
+    const doer = actsIn(content, told);
+    const didAct = actsIn(offered.content, /^(party|npc)_/.test(eventType) ? eventType : told);
+    const sameActor = !doer || doer === was.actorId || doer === didAct;
     if (sameActor && was.actorType && was.actorId) {
       metadata.actor = { type: was.actorType, id: was.actorId };
     }
-    if (was.targetType && was.targetId) metadata.targets = [{ type: was.targetType, id: was.targetId }];
+    let savedAs = eventType;
+    if (doer && !(sameActor && reworded)) {
+      const by = npcsPresent.some(({ id }) => id === doer) ? 'npc' : 'party';
+      savedAs = eventType.endsWith('_dialogue') ? `${by}_dialogue` : `${by}_action`;
+    }
+
+    // The same goes for whom it is done to.
+    const named = this.eventBuilder.extractTargets(content, savedAs, npcsPresent, partyMembers);
+    const sameTarget = named.length === 0
+      ? sameActor || reworded
+      : named.some(({ id }) => id === was.targetId);
+    if (sameTarget && was.targetType && was.targetId) {
+      metadata.targets = [{ type: was.targetType, id: was.targetId }];
+    }
     // Nobody saw the offered beat, so nobody saw the reworded one.
     if (was.witnesses?.length === 0) metadata.witnesses = [];
     if (was.tags && action === was.action) metadata.tags = was.tags;
 
-    const params: BuildFromGenerationParams = {
-      generationType: offered?.generationType ?? 'dm_continuation',
-      eventType,
-      content,
+    return this.readDeed(game, content, savedAs, {
+      generationType: offered.generationType,
       metadata,
+      ...(sameActor && was.speaker ? { speaker: was.speaker } : {}),
+    });
+  }
+
+  /**
+   * Read who did what, and who saw it, from the words of the DM.
+   */
+  private readDeed(
+    game: GameState,
+    content: string,
+    eventType: EventType,
+    known: Partial<Pick<BuildFromGenerationParams, 'generationType' | 'metadata' | 'speaker'>> = {}
+  ): Deed {
+    const present = this.whoIsPresent(game);
+    const { speaker } = known;
+    // The editor sends everything the DM writes as narration, also what people do.
+    const savedAs = eventType === 'narration' && !speaker && !known.metadata
+      ? this.eventBuilder.typeOfDeed(content, present.partyMembers, present.npcsPresent) ?? eventType
+      : eventType;
+
+    const { witnesses, tags, ...built } = this.eventBuilder.buildFromGeneration({
+      generationType: 'dm_continuation',
+      ...known,
+      eventType: savedAs,
+      content,
       playerId: game.playerId,
       ...present,
-    };
-    const by = speaker ?? (sameActor ? was.speaker : undefined);
-    if (by) params.speaker = by;
-
-    const { witnesses, tags, ...built } = this.eventBuilder.buildFromGeneration(params);
-    const deed: Deed = { witnesses, tags };
-    if (by) deed.speaker = by;
+    });
+    const deed: Deed = { eventType: savedAs, witnesses, tags };
+    if (speaker) deed.speaker = speaker;
     if (built.action) deed.action = built.action;
     if (built.actorType) deed.actorType = built.actorType;
     if (built.actorId) deed.actorId = built.actorId;
@@ -757,9 +787,16 @@ export class GameEngine {
   /**
    * Continue the way the DM chose, once a beat is part of the story
    */
-  private async advance(gameId: string): Promise<void> {
+  private advance(gameId: string): void {
     this.restorePlaybackMode(gameId);
-    await this.eventLoop.onSubmit(gameId);
+    // The beat that was just saved must not wait for the storyteller.
+    this.eventLoop.onSubmit(gameId).catch((error: unknown) => {
+      console.error('[GameEngine] Could not ask for the next beat:', error);
+      this.broadcaster.broadcast(gameId, {
+        type: 'generation_error',
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    });
   }
 
   /**
@@ -769,12 +806,11 @@ export class GameEngine {
     gameId: string,
     game: GameState
   ): Promise<CanonicalEvent> {
-    const pending = pendingContentStore.get(gameId);
+    const pending = this.getPendingContent(gameId);
     const editorState = this.stateManager.getEditorState(gameId);
 
     // Use edited content if available, otherwise pending
     const content = editorState.editedContent ?? pending?.content ?? '';
-    const eventType = pending?.eventType ?? 'narration';
 
     if (!content) {
       throw new Error('No content to accept');
@@ -784,18 +820,16 @@ export class GameEngine {
     const event = this.stateManager.commitEvent(gameId, {
       gameId,
       turn: game.turn,
-      eventType,
       content,
       locationId: game.currentAreaId,
-      ...this.describeDeed(game, content, eventType, pending),
+      ...(pending ? this.describeDeed(game, content, pending) : this.readDeed(game, content, 'narration')),
     });
 
     // Clear pending content and editor state
-    pendingContentStore.delete(gameId);
     this.stateManager.clearEditorState(gameId);
 
     // Trigger auto-advance if in auto mode
-    await this.advance(gameId);
+    this.advance(gameId);
 
     return event;
   }
@@ -808,17 +842,15 @@ export class GameEngine {
     game: GameState,
     content: string
   ): Promise<CanonicalEvent> {
-    const pending = pendingContentStore.get(gameId);
-    const eventType = pending?.eventType ?? 'narration';
+    const pending = this.getPendingContent(gameId);
 
     // Build event data - only include originalGenerated if it exists
     const eventData: Omit<CanonicalEvent, 'id' | 'timestamp'> = {
       gameId,
       turn: game.turn,
-      eventType,
       content,
       locationId: game.currentAreaId,
-      ...this.describeDeed(game, content, eventType, pending),
+      ...(pending ? this.describeDeed(game, content, pending) : this.readDeed(game, content, 'narration')),
     };
 
     // Add original content if we have it
@@ -830,11 +862,10 @@ export class GameEngine {
     const event = this.stateManager.commitEvent(gameId, eventData);
 
     // Clear pending content and editor state
-    pendingContentStore.delete(gameId);
     this.stateManager.clearEditorState(gameId);
 
     // Trigger auto-advance if in auto mode
-    await this.advance(gameId);
+    this.advance(gameId);
 
     return event;
   }
@@ -846,9 +877,6 @@ export class GameEngine {
     gameId: string,
     guidance?: string
   ): Promise<void> {
-    // Clear current pending content
-    pendingContentStore.delete(gameId);
-
     // Generate new content - only pass options if guidance is provided
     if (guidance !== undefined) {
       await this.generateNext(gameId, { dmGuidance: guidance });
@@ -867,24 +895,17 @@ export class GameEngine {
     eventType: EventType,
     speaker?: string
   ): Promise<CanonicalEvent> {
-    // The editor sends everything the DM writes as narration, also what the party does.
-    if (eventType === 'narration' && !speaker
-      && this.eventBuilder.tellsPartyDeed(content, this.whoIsPresent(game).partyMembers)) {
-      eventType = 'party_action';
-    }
-
     // Create event directly (no pending content involved)
     const event = this.stateManager.commitEvent(gameId, {
       gameId,
       turn: game.turn,
-      eventType,
       content,
       locationId: game.currentAreaId,
-      ...this.describeDeed(game, content, eventType, undefined, speaker),
+      ...this.readDeed(game, content, eventType, speaker ? { speaker } : {}),
     });
 
     // Trigger auto-advance if in auto mode
-    await this.advance(gameId);
+    this.advance(gameId);
 
     return event;
   }
