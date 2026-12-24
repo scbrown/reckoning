@@ -16,6 +16,7 @@ import {
   getActionCategory,
   isValidAction,
 } from '@reckoning/shared';
+import { ActionClassifier } from './action-classifier.js';
 
 // =============================================================================
 // Types
@@ -106,6 +107,8 @@ export interface StructuredEventData {
  * 3. Default/empty values
  */
 export class EventBuilder {
+  private classifier = new ActionClassifier({ enableAiFallback: false });
+
   /**
    * Build structured event data from AI generation output.
    *
@@ -145,10 +148,15 @@ export class EventBuilder {
 
     // Extract witnesses (priority: metadata > inference).
     // An empty list from the storyteller means nobody saw it, so it is kept.
-    const involved = new Set([actor?.id, ...targets.map(target => target.id)]);
-    const witnesses = metadata?.witnesses
-      ? [...new Set(metadata.witnesses.map(w => resolve(w).id))].filter(id => !involved.has(id))
+    // Only the first target is saved as such. The other people it was done to know of it too.
+    const [target, ...alsoDoneTo] = targets;
+    const involved = new Set([actor?.id, target?.id]);
+    const present = new Set([...npcsPresent, ...partyMembers].map(({ id }) => id));
+    const saw = metadata?.witnesses
+      ? metadata.witnesses.map(witness => resolve(witness).id)
       : this.extractWitnesses(content, actor, targets, npcsPresent, partyMembers);
+    const witnesses = [...new Set([...saw, ...alsoDoneTo.map(({ id }) => id).filter(id => present.has(id))])]
+      .filter(id => !involved.has(id));
 
     // Generate tags (combines metadata tags with auto-generated)
     const baseTags = metadata?.tags ?? [];
@@ -159,8 +167,8 @@ export class EventBuilder {
       action,
       actorType: actor?.type,
       actorId: actor?.id,
-      targetType: targets[0]?.type,
-      targetId: targets[0]?.id,
+      targetType: target?.type,
+      targetId: target?.id,
       witnesses,
       tags,
     };
@@ -207,6 +215,17 @@ export class EventBuilder {
       })),
     ];
     return candidates.filter(({ at }) => at >= 0).sort((x, y) => x.at - y.at)[0]?.actor;
+  }
+
+  /**
+   * Whether the words tell what someone in the party does, rather than what is or
+   * happens around them: a sentence starts with "you" or a name, and a deed is done.
+   */
+  tellsPartyDeed(content: string, partyMembers: Array<{ id: string; name: string }>): boolean {
+    const starts = ['you', ...partyMembers.map(({ name }) => name.toLowerCase())];
+    const sentences = content.toLowerCase().split(/[.!?\n]\s*/);
+    return sentences.some(sentence => starts.some(who => sentence.startsWith(`${who} `)))
+      && this.inferAction(content) !== undefined;
   }
 
   /**
@@ -517,7 +536,8 @@ export class EventBuilder {
       return 'meditate';
     }
 
-    return undefined;
+    // The patterns above only know the past tense. What someone merely says is not done.
+    return this.classifier.classify(content.replace(/"[^"]*"|“[^”]*”/g, ' ')).action;
   }
 
   /**

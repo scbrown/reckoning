@@ -163,7 +163,8 @@ export class ContentPipeline {
     // Execute AI generation with structured output schema
     console.log('[ContentPipeline] Calling AI provider with game content schema...');
     const aiResult = await this.aiProvider.execute({
-      prompt: prompt.combined,
+      systemPrompt: prompt.systemPrompt,
+      prompt: prompt.userPrompt,
       outputSchema: GAME_CONTENT_SCHEMA,
     });
 
@@ -180,10 +181,15 @@ export class ContentPipeline {
     // Parse response into GeneratedContent
     const elapsed = Date.now() - startTime;
     console.log(`[ContentPipeline] AI response received after ${elapsed}ms (${aiResult.value.content.length} chars)`);
-    const { generatedContent, parsedResponse } = this.parseResponseWithRaw(
-      aiResult.value.content,
-      type
-    );
+    const parsed = this.parseResponseWithRaw(aiResult.value.content, type);
+    if (!parsed) {
+      return Err({
+        code: 'PARSE_ERROR',
+        message: "The storyteller's answer could not be read.",
+        retryable: true,
+      });
+    }
+    const { generatedContent, parsedResponse } = parsed;
 
     // Build structured event data using EventBuilder (SEVT-008)
     const aiMetadata = this.extractAIStructuredMetadata(parsedResponse);
@@ -303,7 +309,8 @@ export class ContentPipeline {
     // Execute AI generation with beat sequence schema
     console.log('[ContentPipeline] Calling AI provider with beat sequence schema...');
     const aiResult = await this.aiProvider.execute({
-      prompt: prompt.combined,
+      systemPrompt: prompt.systemPrompt,
+      prompt: prompt.userPrompt,
       outputSchema: BEAT_SEQUENCE_SCHEMA,
     });
 
@@ -330,7 +337,7 @@ export class ContentPipeline {
     if (!beatSequence) {
       return Err({
         code: 'PARSE_ERROR',
-        message: 'Failed to parse beat sequence from AI response',
+        message: "The storyteller's answer could not be read.",
         retryable: true,
       });
     }
@@ -375,6 +382,7 @@ export class ContentPipeline {
         const sceneContext: SceneContext = {
           area: context.currentArea,
           npcs: context.npcsPresent,
+          party: context.party,
           isFirstVisit: context.recentHistory.length === 0,
         };
         return { ...baseContext, sceneContext };
@@ -462,7 +470,8 @@ export class ContentPipeline {
    *   "evolutions": [...] (optional)
    * }
    *
-   * If JSON parsing fails, falls back to treating the response as plain text.
+   * An answer in plain words is taken as the text of the beat. JSON that is broken or
+   * has no text is not: nobody should read it out at the table.
    */
 
   /**
@@ -472,7 +481,7 @@ export class ContentPipeline {
   private parseResponseWithRaw(
     response: string,
     generationType: GenerationType
-  ): { generatedContent: GeneratedContent; parsedResponse: Record<string, unknown> | null } {
+  ): { generatedContent: GeneratedContent; parsedResponse: Record<string, unknown> | null } | null {
     // Try to parse as JSON first
     const jsonResult = this.tryParseJsonResponseWithRaw(response);
 
@@ -498,6 +507,8 @@ export class ContentPipeline {
         parsedResponse: jsonResult.raw,
       };
     }
+
+    if (/^(\{|```)/.test(response.trim())) return null;
 
     // Fallback: treat as plain text with regex extraction
     console.log('[ContentPipeline] JSON parse failed, falling back to text extraction');

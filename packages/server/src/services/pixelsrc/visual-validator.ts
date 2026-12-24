@@ -143,9 +143,11 @@ export class PixelsrcVisualValidator {
   private tempDirCreated = false;
 
   constructor(config?: PixelsrcVisualValidatorConfig) {
+    const tempDir = config?.tempDir ?? join(tmpdir(), 'pixelsrc-validation');
     const cliConfig: ClaudeCLIConfig = {
       timeout: config?.timeout ?? 60000,
       model: config?.model ?? 'haiku',
+      folder: tempDir,
     };
 
     this.cli = new ClaudeCodeCLI(cliConfig);
@@ -154,7 +156,7 @@ export class PixelsrcVisualValidator {
       timeout: config?.timeout ?? 60000,
       model: config?.model ?? 'haiku',
       renderScale: config?.renderScale ?? 4,
-      tempDir: config?.tempDir ?? join(tmpdir(), 'pixelsrc-validation'),
+      tempDir,
     };
   }
 

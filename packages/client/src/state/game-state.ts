@@ -482,6 +482,8 @@ export class GameStateManager {
         this.updateState({
           isLoading: false,
           error: event.error,
+          // The server let go of the old beat when it asked for a new one.
+          ...this.offer(null),
           systemStatus: this.state.systemStatus
             ? {
                 ...this.state.systemStatus,

@@ -139,6 +139,28 @@ describe('ContentPipeline', () => {
         expect(result.error.retryable).toBe(true);
       }
     });
+
+    it('tells the storyteller its rules and the game apart', async () => {
+      await pipeline.generate('game-123', 'narration');
+
+      const request = vi.mocked(mockAIProvider.execute).mock.calls[0]![0];
+      expect(request.systemPrompt).toContain('Dungeon Master');
+      expect(request.prompt).toContain('Town Square');
+      expect(request.prompt).not.toContain('Output Format');
+    });
+
+    it.each([
+      ['half an answer', '{"eventType":"party_action","content":"Marcus draws his'],
+      ['an answer without a story', '{"eventType":"party_action","speaker":"Marcus"}'],
+      ['a failed command', '{"type":"result","is_error":true,"result":"Something broke"}'],
+    ])('never offers %s as a beat', async (_name, content) => {
+      vi.mocked(mockAIProvider.execute).mockResolvedValue({ ok: true, value: { content, durationMs: 1 } });
+
+      expect(await pipeline.generate('game-123', 'narration')).toMatchObject({
+        ok: false,
+        error: { code: 'PARSE_ERROR', retryable: true },
+      });
+    });
   });
 
   describe('event type mapping', () => {

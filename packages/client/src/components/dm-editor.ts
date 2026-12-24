@@ -11,6 +11,8 @@ export interface DMEditorConfig {
   containerId: string;
 }
 
+const EMPTY_EDITOR = 'AI will generate content here...';
+
 /**
  * DM Editor component for reviewing and editing AI-generated content
  */
@@ -20,6 +22,8 @@ export class DMEditor {
   private textarea: HTMLTextAreaElement | null = null;
   private originalContent: string = '';
   private isEditing: boolean = false;
+  /** The beat that is shown now */
+  private offeredId: string | null = null;
   private unsubscribe: (() => void) | null = null;
 
   constructor(config: DMEditorConfig, state: GameStateManager) {
@@ -52,7 +56,7 @@ export class DMEditor {
             role="textbox"
             aria-label="AI-generated content editor"
             aria-multiline="true"
-            placeholder="AI will generate content here..."></textarea>
+            placeholder="${EMPTY_EDITOR}"></textarea>
           <div class="dm-editor-loading" role="alert" aria-live="assertive" style="display: none;">
             <span class="spinner" aria-hidden="true"></span>
             <span>Generating...</span>
@@ -104,6 +108,18 @@ export class DMEditor {
       this.textarea.style.display = isGenerating ? 'none' : 'block';
       // Update aria-busy to indicate loading state to screen readers
       this.textarea.setAttribute('aria-busy', isGenerating ? 'true' : 'false');
+    }
+
+    // A new beat replaces what was typed about the old one
+    const offeredId = state.pendingContent?.id ?? null;
+    if (offeredId && offeredId !== this.offeredId) {
+      this.isEditing = false;
+    }
+    this.offeredId = offeredId;
+
+    // The empty editor goes on saying what went wrong
+    if (this.textarea) {
+      this.textarea.placeholder = state.error ?? EMPTY_EDITOR;
     }
 
     // Update content (only if not actively editing)

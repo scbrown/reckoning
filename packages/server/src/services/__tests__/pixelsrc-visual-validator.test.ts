@@ -79,6 +79,7 @@ describe('PixelsrcVisualValidator', () => {
       expect(ClaudeCodeCLI).toHaveBeenCalledWith({
         timeout: 60000,
         model: 'haiku',
+        folder: expect.stringContaining('pixelsrc-validation'),
       });
       expect(PixelsrcRenderer).toHaveBeenCalled();
     });
@@ -93,6 +94,7 @@ describe('PixelsrcVisualValidator', () => {
       expect(ClaudeCodeCLI).toHaveBeenCalledWith({
         timeout: 30000,
         model: 'sonnet',
+        folder: expect.stringContaining('pixelsrc-validation'),
       });
     });
   });
