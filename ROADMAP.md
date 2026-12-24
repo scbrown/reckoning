@@ -1,20 +1,3 @@
----
-title: Reckoning Roadmap
-type: plan
-status: active
-created: 2026-12-24
-updated: 2026-12-24
-authors:
-  - human
-  - agent
-related:
-  - ./docs/VISION.md
-  - ./docs/plan/README.md
-tags:
-  - roadmap
-  - planning
----
-
 # Reckoning roadmap
 
 Last updated 2026-12-24. Dates are targets and will move.
