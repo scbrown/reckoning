@@ -121,6 +121,9 @@ export class DMView {
 
     // Subscribe to state changes
     this.setupStateSubscriptions();
+
+    // The other panels took some of its room since the story was put in.
+    this.narratorOutput?.scrollToBottom();
   }
 
   /**
