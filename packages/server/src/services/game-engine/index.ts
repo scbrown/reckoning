@@ -15,7 +15,9 @@ import type {
   DMEditorState,
   GenerationType,
   EventType,
+  Result,
 } from '@reckoning/shared';
+import { Err } from '@reckoning/shared';
 import type { BroadcastManager } from '../sse/index.js';
 import type { SceneSSE } from '../sse/types.js';
 import type { AIProvider } from '../ai/types.js';
@@ -48,7 +50,7 @@ import {
 } from '../events/index.js';
 import { SceneManager, type SceneEvent } from '../scene/index.js';
 import { ScenarioGenerator } from '../chronicle/scenario-generator.js';
-import { ContentPipeline } from './content-pipeline.js';
+import { ContentPipeline, type GenerateOptions, type PipelineError } from './content-pipeline.js';
 import { EventLoop } from './event-loop.js';
 import { StateManager } from './state-manager.js';
 
@@ -126,6 +128,8 @@ export class GameEngine {
   private eventRepo: EventRepository;
   private eventBuilder = new EventBuilder();
   private sceneManager: SceneManager | null = null;
+  /** How many answers each game is waiting for */
+  private waitingFor = new Map<string, number>();
 
   constructor(deps: GameEngineDeps) {
     const { db, aiProvider, broadcaster, enableScenes } = deps;
@@ -375,13 +379,16 @@ export class GameEngine {
       ? { dmGuidance: options.dmGuidance }
       : undefined;
 
-    const result = await this.pipeline.generate(gameId, type, generateOptions);
+    const result = await this.askStoryteller(gameId, type, generateOptions);
 
     if (!result.ok) {
       // Broadcast error
+      const { message, retryable } = result.error;
       this.broadcaster.broadcast(gameId, {
         type: 'generation_error',
-        error: result.error.message,
+        error: retryable
+          ? `${message} Use Regenerate to ask again, or Inject to write your own.`
+          : message,
       });
 
       // Reset editor state
@@ -411,6 +418,31 @@ export class GameEngine {
       editedContent: null,
       status: 'editing',
     });
+  }
+
+  /**
+   * Ask for a beat. Whatever goes wrong comes back as an error, so that the DM hears of it.
+   */
+  private async askStoryteller(
+    gameId: string,
+    type: GenerationType,
+    options?: GenerateOptions
+  ): Promise<Result<GeneratedContent, PipelineError>> {
+    this.waitingFor.set(gameId, (this.waitingFor.get(gameId) ?? 0) + 1);
+    try {
+      return await this.pipeline.generate(gameId, type, options);
+    } catch (error) {
+      console.error('[GameEngine] Generation failed:', error);
+      return Err({
+        code: 'AI_ERROR',
+        message: error instanceof Error ? error.message : 'Unknown error',
+        retryable: true,
+      });
+    } finally {
+      const others = this.waitingFor.get(gameId)! - 1;
+      if (others) this.waitingFor.set(gameId, others);
+      else this.waitingFor.delete(gameId);
+    }
   }
 
   /**
@@ -614,7 +646,11 @@ export class GameEngine {
    * @returns Editor state
    */
   getEditorState(gameId: string): DMEditorState {
-    return this.stateManager.getEditorState(gameId);
+    const state = this.stateManager.getEditorState(gameId);
+    // The answer that was awaited when the server stopped never comes.
+    return state.status === 'generating' && !this.waitingFor.has(gameId)
+      ? { ...state, status: 'idle' }
+      : state;
   }
 
   /**

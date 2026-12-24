@@ -4,7 +4,7 @@
  * Habits, memories and the trial are all read from saved beats, so these tests
  * follow a beat from the storyteller, through the DM, into each of them.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import type { CanonicalEvent } from '@reckoning/shared';
 import { runMigrations } from '../../../db/index.js';
@@ -244,6 +244,49 @@ describe('a played game', () => {
     fails = false;
     await engine.submit(game.id, { type: 'REGENERATE' });
     expect(engine.getPendingContent(game.id)).not.toBeNull();
+  });
+
+  it('says what went wrong and how to go on when an answer is late', async () => {
+    const broadcaster = new BroadcastManager();
+    const told = vi.spyOn(broadcaster, 'broadcast');
+    engine = new GameEngine({ db, broadcaster, aiProvider: {
+      name: 'late',
+      isAvailable: async () => true,
+      execute: async () => ({ ok: false, error: { code: 'TIMEOUT', message: 'It took too long.', retryable: true } }),
+    } });
+    const game = await engine.startGame('Aldric');
+    await engine.generateNext(game.id);
+
+    expect(told).toHaveBeenCalledWith(game.id, {
+      type: 'generation_error',
+      error: 'It took too long. Use Regenerate to ask again, or Inject to write your own.',
+    });
+    expect(engine.getEditorState(game.id).status).toBe('idle');
+  });
+
+  it('does not stay on "Generating" when asking the storyteller fails', async () => {
+    const game = await engine.startGame('Aldric');
+    db.prepare('DELETE FROM npcs').run();
+    // Nobody is there to respond, so not even the prompt can be written.
+    await engine.generateNext(game.id, { type: 'npc_response' });
+    expect(engine.getEditorState(game.id).status).toBe('idle');
+  });
+
+  it('does not stay on "Generating" when the server stopped before the answer came', async () => {
+    let asked = (): void => {};
+    const waiting = new Promise<void>(resolve => { asked = resolve; });
+    engine = engineWith({
+      name: 'endless',
+      isAvailable: async () => true,
+      execute: () => { asked(); return new Promise(() => {}); },
+    });
+    const game = await engine.startGame('Aldric');
+    void engine.generateNext(game.id);
+    await waiting;
+    expect(engine.getEditorState(game.id).status).toBe('generating');
+
+    const restarted = engineWith(new MockAIProvider());
+    expect(restarted.getEditorState(game.id).status).toBe('idle');
   });
 
   it('keeps who saw a beat the DM injects', async () => {

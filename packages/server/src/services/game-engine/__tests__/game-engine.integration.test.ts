@@ -235,7 +235,7 @@ describe('GameEngine Integration', () => {
         game.id,
         expect.objectContaining({
           type: 'generation_error',
-          error: 'Request timed out',
+          error: expect.stringContaining('Request timed out'),
         })
       );
 
