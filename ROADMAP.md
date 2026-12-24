@@ -77,10 +77,10 @@ second row under [Now](#now-december-2026).
 
 | Area | What you will notice | Where |
 |---|---|---|
-| Worlds you ask for | "Something like a heist film, but in a dwarven stronghold" becomes the world you play in. The theme, tone and party you pick for a new game count too; today they are ignored. | [design](docs/plan/world-seeding.md) |
-| Your own screen | Players join from their phone with a short code and see the story as their character does. The page exists but does not load a character yet. | [joining](docs/plan/party-join-system.md), [views](docs/plan/multi-view-ui.md) |
-| Challenges that fit you | The story notices habits, such as always showing mercy, and tests them. Sometimes your instinct will be right. The rules are written but not connected to play. | [vision](docs/VISION.md#pillar-3-the-pattern-engine-psychological-targeting), [code](packages/server/src/services/chronicle) |
-| Memory journal | Your character writes down what they believe happened, which may flatter them. The ways a memory can bend are written; nothing fills the journal during play. | [vision](docs/VISION.md#pillar-1-the-unreliable-self), [code](packages/server/src/services/memory) |
+| Worlds you ask for | Describe a film, book or game you like and play in a world made from it. Your chosen theme, tone and party count too; today they are ignored. | [design](docs/plan/world-seeding.md) |
+| Your own screen | Join from your phone with a short code and see the story as your character does. The page exists but loads no character yet. | [joining](docs/plan/party-join-system.md), [views](docs/plan/multi-view-ui.md) |
+| Challenges that fit you | The story notices habits, such as always showing mercy, and tests them. The rules are written but not connected to play. | [vision](docs/VISION.md#pillar-3-the-pattern-engine-psychological-targeting), [code](packages/server/src/services/chronicle) |
+| Memory journal | Your character writes down what they believe happened. The rules for bending a memory are written, but play does not fill the journal yet. | [vision](docs/VISION.md#pillar-1-the-unreliable-self), [code](packages/server/src/services/memory) |
 
 ## Later: March to May 2027
 
