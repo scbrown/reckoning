@@ -31,7 +31,8 @@ test('trial renders two witness memories of one base portrait with different pix
   expect(pixels[0]!.pixels.slice(4, 8)).toEqual([188, 113, 128, 255]);
   expect(pixels[1]!.pixels.slice(4, 8)).toEqual([246, 215, 170, 255]);
   expect(pixels[0]!.pixels).not.toEqual(pixels[1]!.pixels);
-  await expect(page.getByText('The traveler spared a prisoner.', { exact: true })).toHaveCount(2);
+  await expect(page.getByText('The traveler spared a prisoner.', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('I saw how the traveler spared a prisoner.', { exact: true })).toBeVisible();
   await expect(page.getByText('The traveler showed mercy.', { exact: true })).toBeVisible();
   await expect(page.getByText('The traveler threatened the prisoner.', { exact: true })).toHaveCount(0);
 });
