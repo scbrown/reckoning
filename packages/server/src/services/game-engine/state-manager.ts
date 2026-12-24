@@ -99,6 +99,7 @@ export class StateManager {
 
     // Broadcast the state change
     if (gameState) {
+      this.broadcaster.broadcast(gameId, { type: 'beat_added', beat: createdEvent });
       this.broadcaster.broadcast(gameId, {
         type: 'state_changed',
         state: {

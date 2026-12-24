@@ -13,88 +13,97 @@
 
       body {
         font-family: system-ui, -apple-system, sans-serif;
-        background: #0a0a0a;
+        background: #0e0e16;
         color: #e0e0e0;
         min-height: 100vh;
         overflow: hidden;
       }
 
-      /* Cinematic Layout */
+      /* The table looks at this from across a room, so letters follow the size of the screen. */
       #party-view {
-        display: flex;
-        flex-direction: column;
+        --story: min(max(4vh, 1.6vw), 6vw);
+        --edge: 2.5vw;
         height: 100vh;
         position: relative;
       }
 
-      /* Scene Background - Full screen behind everything */
+      #main-view {
+        height: 100%;
+      }
+
       #scene-background {
         position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        z-index: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: linear-gradient(135deg, #1a1a2e 0%, #0f0f1a 100%);
+        inset: 0;
       }
 
       #scene-background canvas {
-        max-width: 100%;
-        max-height: 100%;
+        width: 100%;
+        height: 100%;
         object-fit: contain;
       }
 
-      /* Content Layer - Above background */
       .content-layer {
         position: relative;
         z-index: 1;
         display: flex;
         flex-direction: column;
+        gap: 2vh;
         height: 100%;
-        pointer-events: none;
+        padding: 2.5vh var(--edge);
       }
 
-      .content-layer > * {
-        pointer-events: auto;
-      }
-
-      /* Header - Area name and connection status */
+      /* Where the party is, and in which scene */
       .view-header {
         display: flex;
         justify-content: space-between;
-        align-items: center;
-        padding: 1rem 2rem;
-        background: linear-gradient(180deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 100%);
+        align-items: flex-start;
+        gap: 2vw;
       }
 
       .area-name {
-        font-size: 1.5rem;
-        font-weight: 600;
+        font-size: min(4.4vh, 7vw);
+        line-height: 1.2;
+        font-weight: 700;
         color: #fff;
-        text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+      }
+
+      .scene-info {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 1.5vw;
+      }
+
+      .scene-name {
+        font-size: min(3.4vh, 5.5vw);
+        font-weight: 600;
+        color: #b4c0ff;
+      }
+
+      .scene-mood {
+        font-size: min(2.6vh, 4.5vw);
+        color: #d4d4dc;
+        font-style: italic;
       }
 
       .connection-indicator {
         display: flex;
         align-items: center;
         gap: 0.5rem;
-        font-size: 0.85rem;
-        color: #888;
+        flex-shrink: 0;
+        font-size: min(2vh, 4vw);
+        color: #c4c4cc;
       }
 
       .connection-dot {
-        width: 8px;
-        height: 8px;
+        width: 0.7em;
+        height: 0.7em;
         border-radius: 50%;
         background: #888;
       }
 
       .connection-dot.connected {
         background: #4ade80;
-        box-shadow: 0 0 8px #4ade80;
       }
 
       .connection-dot.disconnected {
@@ -111,76 +120,156 @@
         50% { opacity: 0.5; }
       }
 
-      /* Middle section - Avatars */
-      .avatar-stage {
-        flex: 1;
-        display: flex;
-        align-items: flex-end;
-        justify-content: center;
-        gap: 2rem;
-        padding: 2rem;
-        padding-bottom: 1rem;
-      }
-
-      .avatar-container {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.5rem;
-      }
-
-      .avatar-canvas {
-        width: 128px;
-        height: 128px;
-        image-rendering: pixelated;
-        border-radius: 8px;
-        background: rgba(0,0,0,0.3);
-      }
-
-      .avatar-name {
-        font-size: 0.9rem;
-        color: #fff;
-        text-shadow: 0 1px 3px rgba(0,0,0,0.8);
-        text-align: center;
-        max-width: 128px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      /* Narration panel - Bottom of screen */
+      /* The newest beats */
       .narration-panel {
-        background: linear-gradient(0deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 80%, rgba(0,0,0,0) 100%);
-        padding: 2rem 3rem;
-        min-height: 200px;
-        max-height: 40vh;
+        flex: 1;
+        min-height: 0;
       }
 
       #narration-display {
         height: 100%;
+        font-size: var(--story);
       }
 
-      /* Scene info overlay */
-      .scene-info {
-        position: absolute;
-        top: 4rem;
-        left: 2rem;
+      #narration-display .narration-display {
+        background: none;
+        border: none;
+        border-radius: 0;
+      }
+
+      #narration-display .narration-entries {
+        position: relative;
+        padding: 0;
+        gap: 0.5em;
+        scrollbar-width: none;
+      }
+
+      #narration-display .narration-entries:empty::before {
+        content: 'The story is about to begin.';
+        color: #c4c4cc;
+      }
+
+      #narration-display .narrative-entry {
+        flex-shrink: 0;
+        padding: 0.35em 0.7em;
+        border-left-width: 0.2em;
+        background: #16161f;
+        color: #d4d4dc;
+        font-style: normal;
+        line-height: 1.35;
+      }
+
+      #narration-display .narrative-entry:last-child {
+        background: #20202e;
+        color: #fff;
+      }
+
+      #narration-display .entry-speaker {
+        color: #b4c0ff;
+      }
+
+      #narration-display .tts-indicator:not(.playing) {
+        display: none;
+      }
+
+      /* The party */
+      .avatar-stage {
         display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-        opacity: 0.8;
+        justify-content: center;
+        gap: 1.2vw;
+        list-style: none;
       }
 
-      .scene-name {
-        font-size: 1rem;
-        font-weight: 500;
-        color: #667eea;
+      .party-member {
+        display: flex;
+        align-items: center;
+        gap: 1vw;
+        flex: 1 1 0;
+        min-width: 0;
+        max-width: 26vw;
+        padding: 1.4vh 1vw;
+        background: #16161f;
+        border: 1px solid #3a3a4a;
+        border-radius: 1vh;
       }
 
-      .scene-mood {
-        font-size: 0.85rem;
-        color: #888;
-        font-style: italic;
+      .party-member-portrait {
+        flex-shrink: 0;
+        width: 2em;
+        height: 2em;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: min(3.4vh, 5vw);
+        font-weight: 700;
+        color: #fff;
+        background: #4c5bb5;
+      }
+
+      /* Four or five need the room for their names. */
+      .avatar-stage:has(.party-member:nth-child(4)) .party-member-portrait {
+        display: none;
+      }
+
+      .party-member-text {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .party-member-name,
+      .party-member-role {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        line-height: 1.2;
+      }
+
+      .party-member-name {
+        font-size: min(3.1vh, 5vw);
+        font-weight: 600;
+        color: #fff;
+      }
+
+      .party-member-role {
+        font-size: min(2.4vh, 4vw);
+        color: #d4d4dc;
+      }
+
+      .party-member-health {
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+        margin-top: 0.3em;
+        font-size: min(2.4vh, 4vw);
+        font-weight: 600;
+        color: #fff;
+        white-space: nowrap;
+      }
+
+      .party-member-bar {
+        flex: 1;
+        height: 0.6em;
+        min-width: 1em;
+        border-radius: 0.3em;
+        overflow: hidden;
+        background: #3a3a4a;
+      }
+
+      .party-member-bar > span {
+        display: block;
+        height: 100%;
+        background: #22c55e;
+      }
+
+      .party-member-bar > .health-low {
+        background: #fbbf24;
+      }
+
+      .party-member-bar > .health-critical {
+        background: #f87171;
       }
 
       /* Loading state */
@@ -236,28 +325,6 @@
       .hidden {
         display: none !important;
       }
-
-      /* Responsive adjustments for TV/projector */
-      @media (min-width: 1920px) {
-        .area-name {
-          font-size: 2rem;
-        }
-
-        .avatar-canvas {
-          width: 192px;
-          height: 192px;
-        }
-
-        .avatar-name {
-          font-size: 1.1rem;
-          max-width: 192px;
-        }
-
-        .narration-panel {
-          padding: 3rem 5rem;
-          min-height: 250px;
-        }
-      }
     </style>
   </head>
   <body>
@@ -283,28 +350,26 @@
         <div class="content-layer">
           <!-- Header -->
           <header class="view-header">
-            <div class="area-name" id="area-name">Loading...</div>
+            <div>
+              <h1 class="area-name" id="area-name"></h1>
+              <div class="scene-info">
+                <div class="scene-name" id="scene-name" hidden></div>
+                <div class="scene-mood" id="scene-mood" hidden></div>
+              </div>
+            </div>
             <div class="connection-indicator">
               <div class="connection-dot" id="connection-dot"></div>
               <span id="connection-text">Connecting</span>
             </div>
           </header>
 
-          <!-- Scene Info -->
-          <div class="scene-info">
-            <div class="scene-name" id="scene-name"></div>
-            <div class="scene-mood" id="scene-mood"></div>
-          </div>
-
-          <!-- Avatar Stage -->
-          <div class="avatar-stage" id="avatar-stage">
-            <!-- Avatars will be dynamically inserted here -->
-          </div>
-
-          <!-- Narration Panel -->
+          <!-- The newest beats -->
           <div class="narration-panel">
             <div id="narration-display"></div>
           </div>
+
+          <!-- The party: filled in by the page -->
+          <ul class="avatar-stage" id="avatar-stage" aria-label="Party"></ul>
         </div>
       </div>
     </div>

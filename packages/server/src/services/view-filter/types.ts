@@ -8,6 +8,7 @@ import type { GameState, Character, Area, NPC, Party } from '@reckoning/shared';
 import type { Relationship, EntityTrait } from '../../db/repositories/index.js';
 import type { PerceivedRelationship } from '../../db/repositories/perceived-relationship-repository.js';
 import type { Scene } from '../../db/repositories/scene-repository.js';
+import type { CharacterRole } from '../../db/repositories/character-repository.js';
 import type { PendingEvolution } from '../../db/repositories/pending-evolution-repository.js';
 
 /**
@@ -24,7 +25,7 @@ export interface FullGameState {
   /** Current party */
   party: Party | null;
   /** Characters in the party */
-  characters: Character[];
+  characters: Array<Character & { role?: CharacterRole }>;
   /** Current area */
   currentArea: Area | null;
   /** NPCs in current area */
@@ -64,6 +65,10 @@ export interface PartyViewState {
 export interface PartyAvatar {
   id: string;
   name: string;
+  /** What the character does, or else their place in the party */
+  role: string;
+  health: number;
+  maxHealth: number;
   pixelArtRef?: {
     path: string;
     spriteName: string;

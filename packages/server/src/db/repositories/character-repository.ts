@@ -118,7 +118,7 @@ export class CharacterRepository {
   findByParty(partyId: string): CharacterWithRole[] {
     const rows = this.db.prepare(`
       SELECT id, party_id, name, description, class, role, stats, voice_id
-      FROM characters WHERE party_id = ?
+      FROM characters WHERE party_id = ? ORDER BY rowid
     `).all(partyId) as CharacterRow[];
 
     return rows.map(row => this.rowToCharacter(row));

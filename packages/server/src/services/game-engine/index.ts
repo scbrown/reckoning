@@ -89,6 +89,15 @@ type Deed = Pick<
 >;
 
 /**
+ * The DM answered a beat that no longer waits, because another page was faster
+ */
+export class BeatGoneError extends Error {
+  constructor() {
+    super('This beat was already answered on another page. Look at the story before you go on.');
+  }
+}
+
+/**
  * Dependencies for creating a GameEngine
  */
 export interface GameEngineDeps {
@@ -432,12 +441,17 @@ export class GameEngine {
    *
    * @param gameId - ID of the game
    * @param action - The DM action to perform
+   * @param beatId - The beat the DM saw. When it no longer waits, nothing is saved.
    * @returns The created canonical event
    */
-  async submit(gameId: string, action: DMAction): Promise<CanonicalEvent | null> {
+  async submit(gameId: string, action: DMAction, beatId?: string): Promise<CanonicalEvent | null> {
     const game = this.gameRepo.findById(gameId);
     if (!game) {
       throw new Error(`Game not found: ${gameId}`);
+    }
+
+    if (beatId !== undefined && this.getPendingContent(gameId)?.id !== beatId) {
+      throw new BeatGoneError();
     }
 
     switch (action.type) {
@@ -510,6 +524,7 @@ export class GameEngine {
   async setPlaybackMode(gameId: string, mode: PlaybackMode): Promise<void> {
     this.eventLoop.setMode(gameId, mode);
     this.gameRepo.setPlaybackMode(gameId, mode);
+    this.broadcaster.broadcast(gameId, { type: 'playback_changed', mode });
   }
 
   /**

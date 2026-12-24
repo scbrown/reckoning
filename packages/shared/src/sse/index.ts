@@ -57,6 +57,22 @@ export interface StateChangedEvent extends BaseSSEEvent {
   newState: string;
 }
 
+/** The players' screen shows something else now, and asks for it anew */
+export interface ViewChangedEvent extends BaseSSEEvent {
+  type: 'view_changed';
+}
+
+export interface BeatAddedEvent extends BaseSSEEvent {
+  type: 'beat_added';
+  /** The beat as it was saved */
+  beat: import('../game/events.js').CanonicalEvent;
+}
+
+export interface PlaybackChangedEvent extends BaseSSEEvent {
+  type: 'playback_changed';
+  mode: import('../game/dm.js').PlaybackMode;
+}
+
 // =============================================================================
 // TTS Events
 // =============================================================================
@@ -132,6 +148,9 @@ export type SSEEvent =
   | GenerationCompleteEvent
   | GenerationErrorEvent
   | StateChangedEvent
+  | ViewChangedEvent
+  | BeatAddedEvent
+  | PlaybackChangedEvent
   | TTSStartedEvent
   | TTSCompleteEvent
   | EditorStateEvent

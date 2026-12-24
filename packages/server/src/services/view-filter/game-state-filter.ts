@@ -31,6 +31,9 @@ import type {
   PlayerRelationshipView,
 } from './types.js';
 
+/** Shown for characters without a class */
+const PLACE_IN_PARTY = { player: 'Player', member: 'Party member', companion: 'Companion' } as const;
+
 /**
  * Service for filtering game state based on view type
  */
@@ -128,9 +131,15 @@ export class GameStateFilterService {
   /**
    * Extract avatar info for party view
    */
-  private extractAvatars(characters: Character[]): PartyAvatar[] {
+  private extractAvatars(characters: FullGameState['characters']): PartyAvatar[] {
     return characters.map(c => {
-      const avatar: PartyAvatar = { id: c.id, name: c.name };
+      const avatar: PartyAvatar = {
+        id: c.id,
+        name: c.name,
+        role: c.class || PLACE_IN_PARTY[c.role ?? 'member'],
+        health: c.stats.health,
+        maxHealth: c.stats.maxHealth,
+      };
       if (c.pixelArtRef) {
         avatar.pixelArtRef = {
           path: c.pixelArtRef.path,

@@ -10,6 +10,10 @@
 export interface PartyAvatar {
   id: string;
   name: string;
+  /** What the character does, or else their place in the party */
+  role: string;
+  health: number;
+  maxHealth: number;
   pixelArtRef?: {
     path: string;
     spriteName: string;

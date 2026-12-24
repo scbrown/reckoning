@@ -13,7 +13,7 @@ import type {
   GeneratedContent,
 } from '@reckoning/shared';
 import type { SSEService } from '../services/sse/index.js';
-import type { GameService, NewCompanion } from '../services/game/index.js';
+import { GameServiceError, type GameService, type NewCompanion } from '../services/game/index.js';
 import type {
   ClientGameState,
   StateListener,
@@ -32,6 +32,8 @@ export class GameStateManager {
   private unsubscribers: (() => void)[] = [];
   /** Counts changes of the waiting beat, so that a late answer cannot undo a newer one */
   private pendingVersion = 0;
+  /** Counts changes of the playback mode, for the same reason */
+  private playbackVersion = 0;
   /** Counts the times the story was asked for anew: only the last answer is used */
   private catchUps = 0;
   private isLoadingOlder = false;
@@ -77,7 +79,7 @@ export class GameStateManager {
     this.updateState({ isLoading: true, error: null });
 
     try {
-      const [{ session, editorState }, { pending }, { system, observation }, story] = await Promise.all([
+      const [{ session, editorState, playbackMode }, { pending }, { system, observation }, story] = await Promise.all([
         this.gameService.getSession(gameId),
         this.gameService.getPending(gameId),
         this.gameService.getStatus(gameId),
@@ -92,6 +94,7 @@ export class GameStateManager {
         gameId,
         session,
         editorState,
+        playbackMode,
         pendingContent: pending,
         systemStatus: system,
         observation,
@@ -138,6 +141,7 @@ export class GameStateManager {
         gameId,
         session,
         ...this.offer(pending),
+        playbackMode: null,
         systemStatus: null,
         observation: null,
         connected: true,
@@ -209,7 +213,9 @@ export class GameStateManager {
     this.updateState({ isLoading: true, error: null });
 
     try {
-      const { event, session } = await this.gameService.submit(gameId, action);
+      const { event, session } = await this.gameService.submit(
+        gameId, action, this.state.pendingContent?.id
+      );
 
       // Add to narrative history
       this.addToNarrativeHistory(event);
@@ -228,6 +234,8 @@ export class GameStateManager {
         error:
           error instanceof Error ? error.message : 'Failed to submit content',
       });
+      // Another page was faster, and this one has not heard of it.
+      if (error instanceof GameServiceError && error.code === 'BEAT_GONE') void this.catchUp();
       throw error;
     }
   }
@@ -349,7 +357,7 @@ export class GameStateManager {
     }
 
     try {
-      await this.gameService.setPlaybackMode(gameId, mode);
+      this.showPlaybackMode(await this.gameService.setPlaybackMode(gameId, mode));
     } catch (error) {
       this.updateState({
         error:
@@ -508,6 +516,16 @@ export class GameStateManager {
       })
     );
 
+    // beat_added: also for the beats of this page, which are then known already
+    this.unsubscribers.push(
+      this.sseService.on('beat_added', ({ beat }) => this.addToNarrativeHistory(beat))
+    );
+
+    // playback_changed
+    this.unsubscribers.push(
+      this.sseService.on('playback_changed', ({ mode }) => this.showPlaybackMode(mode))
+    );
+
     // editor_state
     this.unsubscribers.push(
       this.sseService.on('editor_state', ({ editorState }) => {
@@ -516,6 +534,8 @@ export class GameStateManager {
         const isOver = this.isBeingWritten() && (status === 'idle' || status === 'editing');
         this.updateState({
           ...(isOver ? { isLoading: false } : {}),
+          // Answered, perhaps on another page
+          ...(!pending && this.state.pendingContent ? this.offer(null) : {}),
           editorState: {
             pending: pending ? this.state.pendingContent?.content ?? null : null,
             editedContent,
@@ -578,6 +598,11 @@ export class GameStateManager {
     };
   }
 
+  private showPlaybackMode(playbackMode: PlaybackMode): void {
+    this.playbackVersion++;
+    this.updateState({ playbackMode });
+  }
+
   /**
    * Whether the storyteller is writing the next beat
    */
@@ -614,8 +639,9 @@ export class GameStateManager {
     if (!gameId) return;
     const turn = ++this.catchUps;
     const version = this.pendingVersion;
+    const playbackVersion = this.playbackVersion;
     try {
-      const [{ session, editorState }, { pending }, story] = await Promise.all([
+      const [{ session, editorState, playbackMode }, { pending }, story] = await Promise.all([
         this.gameService.getSession(gameId),
         this.gameService.getPending(gameId),
         this.gameService.getStory(gameId),
@@ -631,6 +657,7 @@ export class GameStateManager {
         session,
         narrativeHistory: entries,
         hasOlderBeats: hasOlder,
+        ...(this.playbackVersion === playbackVersion ? { playbackMode } : {}),
         ...(this.pendingVersion === version ? this.replaceBeat(pending, editorState) : {}),
       });
     } catch (error) {
@@ -684,9 +711,15 @@ export class GameStateManager {
    * Add a canonical event to the narrative history, unless it is already there
    */
   addToNarrativeHistory(event: CanonicalEvent): void {
-    if (this.state.narrativeHistory.some(({ id }) => id === event.id)) return;
+    const { narrativeHistory } = this.state;
+    if (narrativeHistory.some(({ id }) => id === event.id)) return;
+    // The answer about a beat of this page can come before the stream tells of an earlier
+    // one from another page.
+    const entry = toEntry(event);
+    let place = narrativeHistory.length;
+    while (place > 0 && narrativeHistory[place - 1]!.timestamp > entry.timestamp) place--;
     this.updateState({
-      narrativeHistory: [...this.state.narrativeHistory, toEntry(event)],
+      narrativeHistory: [...narrativeHistory.slice(0, place), entry, ...narrativeHistory.slice(place)],
     });
   }
 

@@ -253,8 +253,8 @@ export class GameService {
    */
   async getSession(
     gameId: string
-  ): Promise<{ session: GameSession; editorState: DMEditorState }> {
-    return this.request<{ session: GameSession; editorState: DMEditorState }>(
+  ): Promise<{ session: GameSession; editorState: DMEditorState; playbackMode: PlaybackMode }> {
+    return this.request<{ session: GameSession; editorState: DMEditorState; playbackMode: PlaybackMode }>(
       'GET',
       `/game/${gameId}`
     );
@@ -352,15 +352,17 @@ export class GameService {
    * Submit a DM action (accept, edit, regenerate)
    * @param gameId - The game ID
    * @param action - The DM action to submit
+   * @param beatId - The beat it is about. The server refuses when that one no longer waits.
    */
   async submit(
     gameId: string,
-    action: DMAction
+    action: DMAction,
+    beatId?: string
   ): Promise<{ event: CanonicalEvent; session: GameSession }> {
     return this.request<{ event: CanonicalEvent; session: GameSession }>(
       'POST',
       `/game/${gameId}/submit`,
-      { action }
+      { action, beatId }
     );
   }
 

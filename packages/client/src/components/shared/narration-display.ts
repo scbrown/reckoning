@@ -27,6 +27,7 @@ export class NarrationDisplay {
   private container: HTMLElement;
   private entries: HTMLElement | null = null;
   private autoScroll: boolean = true;
+  private resizes: ResizeObserver | null = null;
   /** What is shown now */
   private shown = '[]';
   private readonly title: string;
@@ -55,7 +56,7 @@ export class NarrationDisplay {
   render(): void {
     this.container.innerHTML = `
       <div class="narration-display">
-        <div class="narration-header">
+        ${this.title || this.showAutoScrollToggle ? `<div class="narration-header">
           <span>${this.escapeHtml(this.title)}</span>
           ${this.showAutoScrollToggle ? `
             <label class="auto-scroll-toggle">
@@ -63,12 +64,20 @@ export class NarrationDisplay {
               <span>Auto-scroll</span>
             </label>
           ` : ''}
-        </div>
+        </div>` : ''}
         <div class="narration-entries" role="log" aria-live="polite" aria-label="Narrative history"></div>
       </div>
     `;
 
     this.entries = this.container.querySelector('.narration-entries');
+
+    // The newest line stays in view when the window gets smaller.
+    if (this.entries && typeof ResizeObserver !== 'undefined') {
+      this.resizes = new ResizeObserver(() => {
+        if (this.autoScroll) this.scrollToBottom();
+      });
+      this.resizes.observe(this.entries);
+    }
 
     // Set up auto-scroll toggle
     if (this.showAutoScrollToggle) {
@@ -182,6 +191,8 @@ export class NarrationDisplay {
    * Cleanup
    */
   destroy(): void {
+    this.resizes?.disconnect();
+    this.resizes = null;
     this.container.innerHTML = '';
     this.entries = null;
     this.shown = '[]';

@@ -34,7 +34,7 @@ import {
   MockAIProvider,
   shouldUseMockAI,
 } from '../services/index.js';
-import { createGameEngine, type GameEngine, type NewPartyMember } from '../services/game-engine/index.js';
+import { BeatGoneError, createGameEngine, type GameEngine, type NewPartyMember } from '../services/game-engine/index.js';
 
 // =============================================================================
 // Types
@@ -66,6 +66,8 @@ interface EditorUpdateRequest {
 
 interface SubmitRequest {
   action: DMAction;
+  /** The beat the DM saw when they answered it */
+  beatId?: string;
 }
 
 interface RegenerateRequest {
@@ -214,6 +216,7 @@ const submitSchema = {
           eventType: { type: 'string' },
         },
       },
+      beatId: { type: 'string' },
     },
   },
 };
@@ -430,6 +433,7 @@ export async function gameRoutes(fastify: FastifyInstance) {
         return reply.send({
           session,
           editorState,
+          playbackMode: gameRepo.getPlaybackMode(id),
         });
       } catch (error) {
         request.log.error(error, 'Failed to get game');
@@ -699,7 +703,7 @@ export async function gameRoutes(fastify: FastifyInstance) {
       reply: FastifyReply
     ) => {
       const { id } = request.params;
-      const { action } = request.body;
+      const { action, beatId } = request.body;
 
       try {
         const game = gameRepo.findById(id);
@@ -708,7 +712,7 @@ export async function gameRoutes(fastify: FastifyInstance) {
         }
 
         const engine = getGameEngine();
-        const event = await engine.submit(id, action);
+        const event = await engine.submit(id, action, beatId);
 
         // Get updated game state
         const updatedGame = gameRepo.findById(id);
@@ -727,6 +731,7 @@ export async function gameRoutes(fastify: FastifyInstance) {
           session,
         });
       } catch (error) {
+        if (error instanceof BeatGoneError) return sendError(reply, 409, 'BEAT_GONE', error.message);
         request.log.error(error, 'Failed to submit content');
         return sendError(reply, 500, 'INTERNAL_ERROR', 'Failed to submit content');
       }

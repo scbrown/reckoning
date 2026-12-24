@@ -91,6 +91,13 @@ describe('SSEService', () => {
       expect(eventSource!.url).toBe('/api/game/game-123/events');
     });
 
+    it('should connect to another stream when a page has its own', () => {
+      const service = new SSEService({ eventsUrl: (gameId) => `/api/view/${gameId}/party/events` });
+      service.connect('game-123');
+      expect(MockEventSource.getLastInstance()!.url).toBe('/api/view/game-123/party/events');
+      service.disconnect();
+    });
+
     it('should set connection state to connecting', () => {
       sseService.connect('game-123');
 

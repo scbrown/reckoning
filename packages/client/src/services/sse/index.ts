@@ -51,7 +51,7 @@ export class SSEService {
     this.gameId = gameId;
     this.setConnectionState('connecting');
 
-    this.eventSource = new EventSource(`/api/game/${gameId}/events`);
+    this.eventSource = new EventSource(this.config.eventsUrl(gameId));
 
     this.eventSource.onopen = () => {
       console.log('[SSE] Connected');
@@ -71,6 +71,9 @@ export class SSEService {
       'generation_complete',
       'generation_error',
       'state_changed',
+      'view_changed',
+      'beat_added',
+      'playback_changed',
       'party_changed',
       'tts_started',
       'tts_complete',

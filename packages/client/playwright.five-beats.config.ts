@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // Set E2E_BROWSER=chrome to use an installed Chrome.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['five-beats.spec.ts', 'reload.spec.ts'],
+  testMatch: ['five-beats.spec.ts', 'reload.spec.ts', 'both-screens.spec.ts'],
   workers: 1,
   timeout: 60_000,
   use: {

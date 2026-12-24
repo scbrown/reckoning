@@ -221,8 +221,10 @@ export class DMView {
           <!-- Center Panel: Narrator Output & DM Editor -->
           <section class="dm-center-panel">
             <div id="dm-area-panel"></div>
-            <div id="dm-narrator-output"></div>
-            <div id="dm-editor-container"></div>
+            <div class="dm-desk">
+              <div id="dm-narrator-output"></div>
+              <div id="dm-editor-container"></div>
+            </div>
             <div id="dm-beat-editor"></div>
           </section>
 
@@ -369,6 +371,8 @@ export class DMView {
         this.controls.setEnabled('regenerate', !state.isLoading);
         this.controls.setEnabled('inject', !state.isLoading);
       }
+
+      this.playbackControls?.setMode(state.playbackMode);
 
       const area = state.session?.currentArea;
       if (area && area !== this.shownArea) {
@@ -660,92 +664,125 @@ export class DMView {
       .dm-view-main {
         display: flex;
         flex: 1;
-        overflow: hidden;
+        min-height: 0;
+      }
+
+      .dm-left-panel,
+      .dm-center-panel,
+      .dm-right-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        padding: 0.75rem;
+        scrollbar-width: thin;
+        scrollbar-color: #444 transparent;
+      }
+
+      /* A panel that is too long for its place scrolls inside. */
+      #dm-party-panel,
+      #dm-area-panel,
+      #dm-narrator-output,
+      #dm-editor-container,
+      #dm-beat-editor,
+      #dm-scene-panel,
+      #dm-evolution-panel {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      #dm-party-panel > *,
+      #dm-area-panel > *,
+      #dm-narrator-output > *,
+      #dm-editor-container > *,
+      #dm-beat-editor > *,
+      #dm-scene-panel > *,
+      #dm-evolution-panel > * {
+        min-height: 0;
       }
 
       /* Left Panel */
       .dm-left-panel {
-        width: 280px;
-        min-width: 240px;
-        max-width: 320px;
-        display: flex;
-        flex-direction: column;
-        padding: 1rem;
-        border-right: 1px solid #333;
-        gap: 1rem;
+        width: clamp(220px, 20vw, 280px);
         flex-shrink: 0;
+        border-right: 1px solid #333;
       }
 
       #dm-party-panel {
         flex: 1;
-        overflow: hidden;
       }
 
       /* Center Panel */
       .dm-center-panel {
         flex: 1;
+        min-width: 0;
+        overflow-y: auto;
+      }
+
+      /* The story and the waiting beat are always in view. Below them shows the head of what
+         comes next, and the panel scrolls to the rest of it. */
+      .dm-desk {
+        flex: 1 0 calc(100% - 17.5rem);
         display: flex;
         flex-direction: column;
-        padding: 1rem;
-        min-width: 400px;
-        gap: 1rem;
+        gap: 0.75rem;
+        min-height: 0;
       }
 
       #dm-area-panel {
         flex-shrink: 0;
-        max-height: 200px;
-        overflow: hidden;
+        max-height: 13rem;
+      }
+
+      /* In a low window the place makes room for the story and comes after it. */
+      @media (max-height: 899.98px) {
+        .dm-desk {
+          flex: 0 0 calc(100% - 3.75rem);
+        }
+
+        #dm-area-panel {
+          order: 1;
+          max-height: none;
+        }
+
+        #dm-beat-editor {
+          order: 2;
+        }
       }
 
       #dm-narrator-output {
-        flex: 1;
-        overflow: hidden;
-        min-height: 200px;
+        flex: 1 1 0;
       }
 
       #dm-editor-container {
-        flex-shrink: 0;
-        max-height: 300px;
-        overflow: hidden;
+        flex: 0 0 44%;
       }
 
       #dm-beat-editor {
         flex-shrink: 0;
-        max-height: 200px;
-        overflow: hidden;
+        max-height: 60vh;
       }
 
       /* Right Panel */
       .dm-right-panel {
-        width: 260px;
-        min-width: 220px;
-        max-width: 300px;
-        display: flex;
-        flex-direction: column;
-        padding: 1rem;
+        width: clamp(240px, 21vw, 280px);
+        flex-shrink: 0;
         border-left: 1px solid #333;
-        gap: 1rem;
-        flex-shrink: 0;
+        overflow-y: auto;
       }
 
-      #dm-playback-controls {
-        flex-shrink: 0;
-      }
-
+      #dm-playback-controls,
       #dm-controls {
         flex-shrink: 0;
       }
 
       #dm-scene-panel {
-        flex: 0 0 auto;
+        flex-shrink: 0;
         max-height: 350px;
-        overflow: hidden;
       }
 
       #dm-evolution-panel {
-        flex: 1;
-        min-height: 200px;
-        overflow: hidden;
+        flex: 1 0 200px;
       }
 
       /* Preview Section */
@@ -756,35 +793,39 @@ export class DMView {
       }
 
       #dm-party-preview {
-        height: 180px;
+        height: clamp(125px, 17vh, 180px);
       }
 
-      /* Responsive */
-      @media (max-width: 1024px) {
+      /* Narrow screens: one column that scrolls */
+      @media (max-width: 1023.98px) {
         .dm-view-main {
           flex-direction: column;
+          overflow-y: auto;
         }
 
         .dm-left-panel,
+        .dm-center-panel,
         .dm-right-panel {
           width: 100%;
-          max-width: none;
-          min-width: auto;
+          flex: none;
           border: none;
           border-bottom: 1px solid #333;
+          overflow: visible;
         }
 
-        .dm-left-panel {
-          max-height: 250px;
+        .dm-desk {
+          flex: none;
         }
 
-        .dm-center-panel {
-          min-width: auto;
+        #dm-party-panel,
+        #dm-area-panel {
+          max-height: 220px;
         }
 
-        .dm-right-panel {
-          border-bottom: none;
-          border-top: 1px solid #333;
+        #dm-narrator-output,
+        #dm-editor-container {
+          flex: none;
+          height: 260px;
         }
       }
     `;

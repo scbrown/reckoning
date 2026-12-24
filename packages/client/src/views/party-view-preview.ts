@@ -58,7 +58,7 @@ export class PartyViewPreview {
     const narrationContainer = this.container.querySelector('.preview-narration') as HTMLElement;
     if (narrationContainer) {
       this.narrationDisplay = new NarrationDisplay(narrationContainer, {
-        title: 'Story',
+        title: '',
         showAutoScrollToggle: false,
       });
       this.narrationDisplay.render();
@@ -106,8 +106,8 @@ export class PartyViewPreview {
    */
   private filterForPartyView(entries: NarrativeEntry[]): NarrativeEntry[] {
     return entries.filter((entry) => {
-      // Remove DM notes
-      if (entry.type === ('dm_note' as string)) {
+      // The server leaves these out of the players' screen
+      if (entry.type === 'dm_injection') {
         return false;
       }
 
@@ -139,7 +139,7 @@ export class PartyViewPreview {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 0.5rem 1rem;
+        padding: 0.3rem 1rem;
         background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
         border-bottom: 1px solid #333;
       }
@@ -152,7 +152,7 @@ export class PartyViewPreview {
 
       .preview-hint {
         font-size: 0.75rem;
-        color: #666;
+        color: #aaa;
         font-style: italic;
       }
 
@@ -160,8 +160,7 @@ export class PartyViewPreview {
         flex: 1;
         display: flex;
         overflow: hidden;
-        padding: 0.5rem;
-        gap: 0.5rem;
+        padding: 0.25rem 0.5rem;
       }
 
       .preview-narration {
@@ -186,7 +185,8 @@ export class PartyViewPreview {
       }
 
       .party-view-preview .narrative-entry {
-        padding: 0.5rem;
+        flex-shrink: 0;
+        padding: 0.4rem 0.5rem;
         font-size: 0.85rem;
         line-height: 1.4;
       }

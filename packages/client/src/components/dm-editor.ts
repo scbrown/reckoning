@@ -329,7 +329,7 @@ export class DMEditor {
       .dm-editor-content {
         flex: 1;
         position: relative;
-        min-height: 200px;
+        min-height: 0;
       }
 
       .dm-editor-textarea {

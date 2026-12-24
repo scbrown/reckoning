@@ -32,16 +32,20 @@ The storyteller offers a beat. You accept it, edit it, ask for another or write 
 only then does it join the story and the next one arrive. The party is the one you choose when
 you start the game. Reload the page, or open a saved game, and the story, the party and the
 waiting beat are still there. A long game opens on its newest beats and shows earlier ones when
-you ask.
+you ask. You can pause the game, and it stays paused. With the game open on two computers, a beat
+accepted on one shows on the other at once.
 
-<img src="assets/roadmap/dungeon-master-view.png" width="720" alt="The Dungeon Master screen. On the left a party of three, in the middle the Crossroads, the story so far and an editor holding the next suggested beat, on the right buttons to accept, edit, regenerate or inject. A link at the top goes to the trial. A strip at the bottom previews what the players see.">
+<img src="assets/roadmap/dungeon-master-view.png" width="720" alt="The Dungeon Master screen. On the left a party of three, in the middle the story so far and an editor holding the next suggested beat, on the right the buttons Auto, Pause, Step and Stop with Pause lit, buttons to accept, edit, regenerate or inject, and the current scene, The broken cart. A link at the top goes to the trial. A strip at the bottom previews what the players see.">
 
 ### A screen for the whole table
 
-A second page shows only the newest part of the story, with no controls and no secrets, and
-follows along as you accept beats. It is still plain: no faces and no scenery yet.
+A second page is for everyone at the table: the newest part of the story, the place, the scene
+you started, and the name, role and health of everybody in the party, in letters you can read
+from across the room. It has no controls, and the server does not send it the waiting beat, your
+notes or hidden traits. It follows along as you accept beats. Health does not change in play yet,
+and there are no faces and no scenery.
 
-<img src="assets/roadmap/party-view.png" width="720" alt="The shared party screen: the place name, The Crossroads, a green Connected light, and the three accepted lines of story.">
+<img src="assets/roadmap/party-view.png" width="720" alt="The shared party screen: the place name, The Crossroads, the scene, The broken cart, five accepted lines of story in large letters, and at the bottom Aldric, Mira and Bram, each with a role and a health bar.">
 
 ### A trial with witnesses from your game
 
@@ -70,7 +74,7 @@ Both are done.
 | Area | What you will notice | Where |
 |---|---|---|
 | Worlds you ask for | Describe a film, book or game you like and play in a world made from it. Your chosen theme and tone count too; today they are ignored. | [design](docs/plan/world-seeding.md) |
-| Your own screen | Join from your phone with a short code and see the story as your character does. The page exists but loads no character yet. | [joining](docs/plan/party-join-system.md), [views](docs/plan/multi-view-ui.md) |
+| Your own screen | Join from your phone with a short code and see the story as your character does. The page exists and shows your character, but there is no way to join from a phone yet. | [joining](docs/plan/party-join-system.md), [views](docs/plan/multi-view-ui.md) |
 | Challenges that fit you | The story notices habits, such as always showing mercy, and tests them. The rules are written but not connected to play. | [vision](docs/VISION.md#pillar-3-the-pattern-engine-psychological-targeting), [code](packages/server/src/services/chronicle) |
 | Memory journal | Your character writes down what they believe happened. The rules for bending a memory are written, but play does not fill the journal yet. | [vision](docs/VISION.md#pillar-1-the-unreliable-self), [code](packages/server/src/services/memory) |
 

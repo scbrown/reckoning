@@ -32,6 +32,8 @@ export interface SSEServiceConfig {
   maxReconnectDelay?: number;
   /** Backoff multiplier for reconnect delay (default: 1.5) */
   reconnectBackoff?: number;
+  /** Where the events of a game come from (default: the stream of the Dungeon Master) */
+  eventsUrl?: (gameId: string) => string;
 }
 
 /**
@@ -41,4 +43,5 @@ export const DEFAULT_SSE_CONFIG: Required<SSEServiceConfig> = {
   reconnectDelay: 1000,
   maxReconnectDelay: 30000,
   reconnectBackoff: 1.5,
+  eventsUrl: (gameId) => `/api/game/${gameId}/events`,
 };
