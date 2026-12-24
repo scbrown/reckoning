@@ -16,7 +16,8 @@ export interface PlaybackControlsConfig {
 export class PlaybackControls {
   private container: HTMLElement;
   private onModeChange: (mode: PlaybackMode) => void;
-  private currentMode: PlaybackMode = 'auto';
+  /** The mode of the server, or null while it is not known */
+  private currentMode: PlaybackMode | null = null;
 
   constructor(config: PlaybackControlsConfig, onModeChange: (mode: PlaybackMode) => void) {
     const container = document.getElementById(config.containerId);
@@ -38,7 +39,7 @@ export class PlaybackControls {
   render(): void {
     this.container.innerHTML = `
       <div class="playback-controls">
-        <button class="btn-playback active" data-mode="auto" title="Auto-advance">
+        <button class="btn-playback" data-mode="auto" title="Auto-advance">
           <span class="playback-icon">▶</span>
           <span class="playback-label">Auto</span>
         </button>
@@ -62,9 +63,9 @@ export class PlaybackControls {
   }
 
   /**
-   * Update displayed mode
+   * Show the mode that the server has
    */
-  setMode(mode: PlaybackMode): void {
+  setMode(mode: PlaybackMode | null): void {
     this.currentMode = mode;
     this.updateActiveButton();
   }
@@ -72,7 +73,7 @@ export class PlaybackControls {
   /**
    * Get current mode
    */
-  getMode(): PlaybackMode {
+  getMode(): PlaybackMode | null {
     return this.currentMode;
   }
 
@@ -103,8 +104,6 @@ export class PlaybackControls {
       btn.addEventListener('click', () => {
         const mode = (btn as HTMLElement).dataset.mode as PlaybackMode;
         if (mode && mode !== this.currentMode) {
-          this.currentMode = mode;
-          this.updateActiveButton();
           this.onModeChange(mode);
         }
       });
@@ -116,6 +115,7 @@ export class PlaybackControls {
     buttons.forEach((btn) => {
       const mode = (btn as HTMLElement).dataset.mode;
       btn.classList.toggle('active', mode === this.currentMode);
+      btn.setAttribute('aria-pressed', String(mode === this.currentMode));
     });
   }
 
@@ -139,13 +139,14 @@ export class PlaybackControls {
         flex-direction: column;
         align-items: center;
         gap: 0.25rem;
-        padding: 0.5rem 0.75rem;
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 0.5rem 0.125rem;
         background: #222;
         border: 1px solid #333;
         border-radius: 4px;
         cursor: pointer;
         transition: all 0.2s;
-        min-width: 60px;
       }
 
       .btn-playback:hover:not(:disabled) {
@@ -175,7 +176,7 @@ export class PlaybackControls {
 
       .playback-label {
         font-size: 0.7rem;
-        color: #666;
+        color: #aaa;
         text-transform: uppercase;
         letter-spacing: 0.05em;
       }

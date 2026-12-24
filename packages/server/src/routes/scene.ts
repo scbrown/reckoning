@@ -14,6 +14,7 @@ import {
   SceneAvailabilityRepository,
   SceneConnectionRepository,
 } from '../db/repositories/index.js';
+import { broadcastManager } from '../services/index.js';
 import { SceneManager } from '../services/scene/index.js';
 import type { CreateSceneManagedInput } from '../services/scene/types.js';
 import type { CreateSceneConnectionInput } from '../db/repositories/scene-connection-repository.js';
@@ -132,6 +133,12 @@ export async function sceneRoutes(fastify: FastifyInstance) {
     availabilityRepo,
     connectionRepo,
     gameRepo,
+    eventEmitter: {
+      emit: (event) => {
+        // A scene that is only planned is still the DM's secret.
+        if (event.type !== 'scene:created') broadcastManager.broadcast(event.gameId, { type: 'view_changed' });
+      },
+    },
   });
 
   /**

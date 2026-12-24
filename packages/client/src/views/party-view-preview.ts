@@ -106,8 +106,8 @@ export class PartyViewPreview {
    */
   private filterForPartyView(entries: NarrativeEntry[]): NarrativeEntry[] {
     return entries.filter((entry) => {
-      // Remove DM notes
-      if (entry.type === ('dm_note' as string)) {
+      // The server leaves these out of the players' screen
+      if (entry.type === 'dm_injection') {
         return false;
       }
 

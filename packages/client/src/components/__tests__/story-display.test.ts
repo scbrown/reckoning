@@ -78,6 +78,13 @@ describe('the story on the screen', () => {
     expect(lines()).toEqual(beats(1, 3));
   });
 
+  it('leaves out of the preview what the players do not get', () => {
+    const [first, note, last] = told(1, 3);
+    state = { ...state, narrativeHistory: [first!, { ...note!, type: 'dm_injection' }, last!] };
+    new PartyViewPreview({ containerId: 'story' }, manager).render();
+    expect(lines()).toEqual(['Beat 1', 'Beat 3']);
+  });
+
   it('goes on for the table when the oldest line makes room for the newest', () => {
     const display = new NarrationDisplay(container);
     display.render();

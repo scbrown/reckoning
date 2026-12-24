@@ -35,6 +35,11 @@ export function formatSSEMessage(event: SSEEvent): string {
   return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
+/** After these the players' screen shows something else */
+const SEEN_BY_PLAYERS: ReadonlySet<SSEEvent['type']> = new Set<SSEEvent['type']>([
+  'view_changed', 'state_changed', 'scene_started', 'scene_completed', 'scene_abandoned',
+]);
+
 // =============================================================================
 // BroadcastManager Class
 // =============================================================================
@@ -77,12 +82,17 @@ export class BroadcastManager {
       typeof gameIdOrOptions === 'string'
         ? maybeResponse!
         : gameIdOrOptions.response;
+    const audience =
+      typeof gameIdOrOptions === 'string'
+        ? 'dm'
+        : gameIdOrOptions.audience ?? 'dm';
 
     const clientId = randomUUID();
     const client: SSEClient = {
       id: clientId,
       gameId,
       response,
+      audience,
       connectedAt: new Date(),
     };
 
@@ -123,16 +133,19 @@ export class BroadcastManager {
   }
 
   /**
-   * Broadcast an event to all clients subscribed to a game
+   * Broadcast an event to all clients subscribed to a game. Events carry what only the DM
+   * may know, so the players' screen just hears that there is something new to ask for.
    */
   broadcast(gameId: string, event: SSEEvent): void {
     const gameClients = this.clients.get(gameId);
     if (!gameClients || gameClients.size === 0) return;
 
     const message = formatSSEMessage(event);
+    const forPlayers = SEEN_BY_PLAYERS.has(event.type) ? formatSSEMessage({ type: 'view_changed' }) : null;
 
     for (const client of gameClients) {
-      this.writeToClient(client, message);
+      const heard = client.audience === 'players' ? forPlayers : message;
+      if (heard) this.writeToClient(client, heard);
     }
   }
 

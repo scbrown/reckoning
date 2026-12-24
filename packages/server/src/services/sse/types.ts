@@ -6,6 +6,7 @@
  */
 
 import type { FastifyReply } from 'fastify';
+import type { CanonicalEvent, PlaybackMode } from '@reckoning/shared';
 
 // =============================================================================
 // SSE Event Types (local until shared/game types available)
@@ -103,6 +104,9 @@ export type SSEEvent =
     }
   | { type: 'generation_error'; error: string }
   | { type: 'state_changed'; state: GameState }
+  | { type: 'view_changed' }
+  | { type: 'beat_added'; beat: CanonicalEvent }
+  | { type: 'playback_changed'; mode: PlaybackMode }
   | { type: 'tts_started'; eventId: string }
   | { type: 'tts_complete'; eventId: string }
   | { type: 'editor_state'; editorState: DMEditorState }
@@ -119,6 +123,11 @@ export type SSEEvent =
 // =============================================================================
 
 /**
+ * Who looks at the page that is connected. The players only hear that something changed.
+ */
+export type Audience = 'dm' | 'players';
+
+/**
  * Represents a connected SSE client
  */
 export interface SSEClient {
@@ -128,6 +137,7 @@ export interface SSEClient {
   gameId: string;
   /** Fastify reply object for sending events */
   response: FastifyReply;
+  audience: Audience;
   /** When the client connected */
   connectedAt: Date;
 }
@@ -144,6 +154,8 @@ export interface SubscribeOptions {
   gameId: string;
   /** Fastify reply object */
   response: FastifyReply;
+  /** Who looks at the page (default: 'dm') */
+  audience?: Audience;
 }
 
 /**

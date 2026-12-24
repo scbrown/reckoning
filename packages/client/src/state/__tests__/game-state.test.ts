@@ -3,7 +3,7 @@ import { GameStateManager } from '../game-state.js';
 import { createInitialState } from '../types.js';
 import type { ClientGameState } from '../types.js';
 import type { SSEService } from '../../services/sse/index.js';
-import type { GameService } from '../../services/game/index.js';
+import { GameServiceError, type GameService } from '../../services/game/index.js';
 import type {
   GameSession,
   DMEditorState,
@@ -122,6 +122,7 @@ function createMockGameService(): GameService {
     getSession: vi.fn().mockResolvedValue({
       session: createMockSession(),
       editorState: createMockEditorState(),
+      playbackMode: 'stepping',
     }),
     listSaves: vi.fn().mockResolvedValue([]),
     saveGame: vi.fn().mockResolvedValue({
@@ -336,9 +337,7 @@ describe('GameStateManager', () => {
       await manager.startNewGame('Test Player');
       await manager.submitContent({ type: 'ACCEPT' });
 
-      expect(gameService.submit).toHaveBeenCalledWith('game-123', {
-        type: 'ACCEPT',
-      });
+      expect(gameService.submit).toHaveBeenCalledWith('game-123', { type: 'ACCEPT' }, undefined);
 
       const state = manager.getState();
       expect(state.pendingContent).toBeNull();
@@ -428,6 +427,92 @@ describe('GameStateManager', () => {
         'game-123',
         'paused'
       );
+      expect(manager.getState().playbackMode).toBe('paused');
+    });
+
+    it('should keep the mode of the server when it refuses the change', async () => {
+      await manager.initGame('game-123');
+      vi.mocked(gameService.setPlaybackMode).mockRejectedValue(new Error('No'));
+      await expect(manager.setPlaybackMode('auto')).rejects.toThrow('No');
+      expect(manager.getState().playbackMode).toBe('stepping');
+    });
+
+    it('should show the mode of the server when a game is opened or the stream comes back', async () => {
+      await manager.initGame('game-123');
+      expect(manager.getState().playbackMode).toBe('stepping');
+      vi.mocked(gameService.getSession).mockResolvedValue({
+        session: createMockSession(), editorState: createMockEditorState(), playbackMode: 'stopped',
+      });
+      sseService._open();
+      await vi.waitFor(() => expect(manager.getState().playbackMode).toBe('stopped'));
+    });
+
+    it('should follow a change on another page, also while an older answer is on its way', async () => {
+      await manager.initGame('game-123');
+      sseService._open();
+      sseService._emit('playback_changed', { type: 'playback_changed', mode: 'paused' });
+      expect(manager.getState().playbackMode).toBe('paused');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(manager.getState().playbackMode).toBe('paused');
+    });
+  });
+
+  describe('two Dungeon Master pages on one game', () => {
+    const contents = (): string[] => manager.getState().narrativeHistory.map(({ content }) => content);
+    const beatAt = (second: number): CanonicalEvent => ({
+      ...createMockEvent(), id: `event-${second}`, content: `Beat ${second}`,
+      timestamp: new Date(Date.UTC(2026, 11, 24, 12, 0, second)).toISOString(),
+    });
+    const hear = (second: number): void =>
+      sseService._emit('beat_added', { type: 'beat_added', beat: beatAt(second) });
+
+    beforeEach(async () => {
+      vi.mocked(gameService.getPending).mockResolvedValue({
+        pending: beat('gen-1', 'Offered beat'), editorState: createMockEditorState(),
+      });
+      await manager.initGame('game-123');
+    });
+
+    it('should show a beat that was accepted on the other page, once', () => {
+      hear(1);
+      hear(1);
+      expect(contents()).toEqual(['Beat 1']);
+    });
+
+    it('should show its own beat once, whether the stream or the answer is faster', async () => {
+      vi.mocked(gameService.submit).mockImplementation(async () => {
+        hear(1);
+        return { event: beatAt(1), session: createMockSession() };
+      });
+      await manager.submitContent({ type: 'ACCEPT' });
+      hear(1);
+      expect(contents()).toEqual(['Beat 1']);
+    });
+
+    it('should keep the order of the story when its own answer overtakes the stream', async () => {
+      vi.mocked(gameService.submit).mockResolvedValue({ event: beatAt(2), session: createMockSession() });
+      await manager.submitContent({ type: 'ACCEPT' });
+      hear(1);
+      hear(3);
+      expect(contents()).toEqual(['Beat 1', 'Beat 2', 'Beat 3']);
+    });
+
+    it('should no longer offer a beat that was answered on the other page', () => {
+      expect(manager.getState().pendingContent?.id).toBe('gen-1');
+      sseService._emit('editor_state', {
+        type: 'editor_state', editorState: { pending: false, editedContent: null, status: 'idle' },
+      });
+      expect(manager.getState().pendingContent).toBeNull();
+    });
+
+    it('should catch up when it answers a beat that is gone', async () => {
+      vi.mocked(gameService.submit).mockRejectedValue(new GameServiceError('BEAT_GONE', 'Already answered', 409));
+      vi.mocked(gameService.getStory).mockResolvedValue({ beats: [beatAt(1)], hasOlder: false });
+      vi.mocked(gameService.getPending).mockResolvedValue({ pending: null, editorState: createMockEditorState() });
+      await expect(manager.submitContent({ type: 'ACCEPT' })).rejects.toThrow('Already answered');
+      expect(gameService.submit).toHaveBeenCalledWith('game-123', { type: 'ACCEPT' }, 'gen-1');
+      await vi.waitFor(() => expect(contents()).toEqual(['Beat 1']));
+      expect(manager.getState().pendingContent).toBeNull();
     });
   });
 
@@ -597,7 +682,7 @@ describe('GameStateManager', () => {
         pending: pending?.content ?? null, editedContent: null, status: pending ? 'editing' : status,
       };
       vi.mocked(gameService.getPending).mockResolvedValue({ pending, editorState });
-      vi.mocked(gameService.getSession).mockResolvedValue({ session: createMockSession(), editorState });
+      vi.mocked(gameService.getSession).mockResolvedValue({ session: createMockSession(), editorState, playbackMode: 'auto' });
     };
     const streamComesBack = async (): Promise<void> => {
       sseService._open();

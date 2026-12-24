@@ -12,6 +12,7 @@ import type {
   GameObservation,
   EventType,
   Party,
+  PlaybackMode,
 } from '@reckoning/shared';
 
 // =============================================================================
@@ -62,6 +63,8 @@ export interface ClientGameState {
   pendingContent: GeneratedContent | null;
   /** The current party */
   party: Party | null;
+  /** How the server goes on after a beat, or null while it has not said so */
+  playbackMode: PlaybackMode | null;
 
   // System status
   /** Current status of system components */
@@ -106,6 +109,7 @@ export function createInitialState(): ClientGameState {
     editorState: null,
     pendingContent: null,
     party: null,
+    playbackMode: null,
     systemStatus: null,
     observation: null,
     isLoading: false,

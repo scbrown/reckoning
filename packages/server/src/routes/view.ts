@@ -10,6 +10,7 @@ import { getDatabase } from '../db/index.js';
 import {
   GameRepository,
   CharacterRepository,
+  PartyRepository,
   AreaRepository,
   EventRepository,
   SceneRepository,
@@ -17,6 +18,7 @@ import {
   RelationshipRepository,
   PerceivedRelationshipRepository,
 } from '../db/repositories/index.js';
+import { broadcastManager } from '../services/index.js';
 import { GameStateFilterService, type FullGameState } from '../services/view-filter/index.js';
 
 // =============================================================================
@@ -47,6 +49,7 @@ export async function viewRoutes(fastify: FastifyInstance) {
   const db = getDatabase();
   const gameRepo = new GameRepository(db);
   const characterRepo = new CharacterRepository(db);
+  const partyRepo = new PartyRepository(db);
   const areaRepo = new AreaRepository(db);
   const sceneRepo = new SceneRepository(db);
   const eventRepo = new EventRepository(db);
@@ -64,7 +67,13 @@ export async function viewRoutes(fastify: FastifyInstance) {
     if (!game) return null;
 
     // Get characters (party members)
-    const characters = characterRepo.findByParty(gameId);
+    const [party] = partyRepo.findByGameId(gameId);
+    const characters = party ? characterRepo.findByParty(party.id) : [];
+    if (characters.length === 0) {
+      // Games from before there were parties have only a player.
+      const player = gameRepo.getSession(gameId)?.player;
+      if (player) characters.push({ ...player, role: 'player', partyId: party?.id ?? gameId });
+    }
 
     // Get current area with details (including NPCs)
     const currentArea = game.currentAreaId ? areaRepo.findById(game.currentAreaId) : null;
@@ -72,8 +81,9 @@ export async function viewRoutes(fastify: FastifyInstance) {
     // Get NPCs in current area
     const npcs = game.currentAreaId ? areaRepo.getNPCsInArea(game.currentAreaId) : [];
 
-    // Get current active scene
-    const currentScene = sceneRepo.findActive(gameId);
+    // The scene that was started. Those the DM only planned are 'active' too.
+    const currentSceneId = gameRepo.getCurrentSceneId(gameId);
+    const currentScene = currentSceneId ? sceneRepo.findById(currentSceneId) : null;
 
     // Get recent narration (last 20 events)
     const recentEvents = eventRepo.getRecentContext(gameId, 20);
@@ -100,7 +110,7 @@ export async function viewRoutes(fastify: FastifyInstance) {
         updatedAt: game.updatedAt,
       },
       party: {
-        id: gameId,
+        id: party?.id ?? gameId,
         gameId,
         members: characters,
       },
@@ -141,6 +151,25 @@ export async function viewRoutes(fastify: FastifyInstance) {
         request.log.error(error, 'Failed to get party view state');
         return sendError(reply, 500, 'INTERNAL_ERROR', 'Failed to get party view state');
       }
+    }
+  );
+
+  /**
+   * GET /api/view/:gameId/party/events (SSE)
+   * Tells the party display when to ask for its state again, and nothing else
+   */
+  fastify.get<{ Params: { gameId: string } }>(
+    '/:gameId/party/events',
+    async (request: FastifyRequest<{ Params: { gameId: string } }>, reply: FastifyReply) => {
+      const { gameId } = request.params;
+      if (!gameRepo.findById(gameId)) {
+        return sendError(reply, 404, 'GAME_NOT_FOUND', `Game not found: ${gameId}`);
+      }
+
+      const clientId = broadcastManager.subscribe({ gameId, response: reply, audience: 'players' });
+      // The page may have missed something before it was connected.
+      broadcastManager.send(clientId, { type: 'view_changed' });
+      return reply;
     }
   );
 

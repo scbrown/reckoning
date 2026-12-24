@@ -370,6 +370,8 @@ export class DMView {
         this.controls.setEnabled('inject', !state.isLoading);
       }
 
+      this.playbackControls?.setMode(state.playbackMode);
+
       const area = state.session?.currentArea;
       if (area && area !== this.shownArea) {
         this.shownArea = area;
