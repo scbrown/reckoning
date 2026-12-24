@@ -326,6 +326,17 @@ describe('EventBuilder', () => {
       expect(result.action).toBe('enter_location');
     });
 
+    // The storyteller and the DM both write in the present tense.
+    it.each([
+      ['He confesses it plainly and does not look away.', 'confess'],
+      ['Aldric helps Tamsin to her feet and presses ten silver into her hand.', 'help'],
+      ['Bram steals a silver buckle from the blanket.', 'steal'],
+      ['Mira kills the wolf.', 'kill'],
+      ['Mira nods. "Lie to us and Bram kills you."', undefined],
+    ])('should infer what is done in "%s"', (content, action) => {
+      expect(builder.inferAction(content)).toBe(action);
+    });
+
     it('should return undefined when no action can be inferred', () => {
       const params: BuildFromGenerationParams = {
         generationType: 'narration',

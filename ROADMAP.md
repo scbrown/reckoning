@@ -20,10 +20,11 @@ whole idea is in the [vision](docs/VISION.md).
 
 ## Already here
 
-This is an early game with rough edges. For this page we ran it on 24 December 2026 with the
-built-in practice storyteller, which always answers with the same few lines. We did not try
-the real storyteller, which needs the Claude command line, or the spoken narration, which
-needs an ElevenLabs key.
+This is an early game with rough edges. For this page we ran it on 24 December 2026. The
+pictures show the built-in practice storyteller, which always answers with the same few lines.
+We also played a short game with the real storyteller, which needs the Claude command line and
+took 7 to 11 seconds for each beat. We did not try the spoken narration, which needs an
+ElevenLabs key.
 
 ### You decide what happens
 

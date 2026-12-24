@@ -11,8 +11,8 @@ import { formatRecentEvents } from './utils.js';
  * Context for party action/dialogue generation
  */
 export interface PartyContext {
-  /** Party members */
-  party: Character[];
+  /** Party members. The one with the role "player" is the player's character. */
+  party: Array<Character & { role?: string }>;
   /** Current location */
   currentArea: Area;
   /** Recent events for context */
@@ -28,7 +28,8 @@ export interface PartyContext {
 /**
  * Build a prompt for generating party member actions or dialogue.
  *
- * Used to suggest what party members might do or say next.
+ * Used to suggest what party members might do or say next, and how the others
+ * who are present answer them.
  * The AI should pick a specific character and generate appropriate content.
  *
  * @param context - The party context including members, location, and recent events
@@ -36,7 +37,7 @@ export interface PartyContext {
  */
 export function buildPartyPrompt(context: PartyContext): string {
   const partyText = context.party
-    .map((c) => `- ${c.name}: ${c.description} (Class: ${c.class})`)
+    .map((c) => `- ${c.name}: ${c.description} (Class: ${c.class}${c.role === 'player' ? ", the player's character" : ''})`)
     .join('\n');
   const presentText =
     context.npcs?.map((n) => `- ${n.name} (${n.disposition}, id: ${n.id})`).join('\n') || '- Nobody else';
@@ -45,7 +46,7 @@ export function buildPartyPrompt(context: PartyContext): string {
     : formatRecentEvents(context.recentEvents);
 
   return `
-Generate the next party member action or dialogue.
+Generate the next party member action or dialogue, or the answer of someone else who is present.
 
 Party Members:
 ${partyText}
@@ -60,8 +61,10 @@ ${historyText}
 
 ${context.dmGuidance ? `DM Guidance: ${context.dmGuidance}` : ''}
 
-Generate what a party member does or says next. Be specific about which character.
-Use eventType: "party_action" for actions, "party_dialogue" for speech.
+Generate what happens next. Be specific about which character does or says it.
+When the last event asks or demands something of someone, let that person react first.
+Only the player answers for the player's character: when it was asked something or just spoke, let someone else act.
+Use eventType: "party_action" or "party_dialogue" for party members, "npc_action" or "npc_dialogue" for others.
 In metadata, name who did it, what they did and who saw it. Leave witnesses empty only if nobody saw it.
 `.trim();
 }

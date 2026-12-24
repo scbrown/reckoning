@@ -382,6 +382,7 @@ export class ContentPipeline {
         const sceneContext: SceneContext = {
           area: context.currentArea,
           npcs: context.npcsPresent,
+          party: context.party,
           isFirstVisit: context.recentHistory.length === 0,
         };
         return { ...baseContext, sceneContext };

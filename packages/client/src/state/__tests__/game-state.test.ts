@@ -586,6 +586,16 @@ describe('GameStateManager', () => {
         expect(state.error).toBe('Generation failed');
       });
 
+      it('should take back the beat that was replaced, so that it cannot be accepted', () => {
+        sseService._emit('generation_complete', {
+          type: 'generation_complete', generationId: 'gen-1', content: 'An older beat.',
+        });
+        sseService._emit('generation_error', { type: 'generation_error', error: 'It took too long.' });
+
+        expect(manager.getState().pendingContent).toBeNull();
+        expect(manager.getState().editorState?.status).toBe('idle');
+      });
+
       it('should update AI status to error', () => {
         // First set up system status
         manager['updateState']({

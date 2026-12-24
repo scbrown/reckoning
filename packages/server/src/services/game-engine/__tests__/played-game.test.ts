@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import type { CanonicalEvent } from '@reckoning/shared';
+import type { CanonicalEvent, GameState } from '@reckoning/shared';
 import { runMigrations } from '../../../db/index.js';
 import { EventRepository } from '../../../db/repositories/index.js';
 import { MockAIProvider } from '../../ai/mock-provider.js';
@@ -246,20 +246,140 @@ describe('a played game', () => {
     expect(engine.getPendingContent(game.id)).not.toBeNull();
   });
 
+  describe('with an answer recorded from the real storyteller', () => {
+    const recorded = {
+      eventType: 'party_dialogue',
+      content: 'Bram glances at Tamsin. "Tell us which way it went and we\'ll call the bandage even. Lie to us, and the next person might be less patient."',
+      speaker: 'Bram',
+      metadata: {
+        action: 'persuade',
+        actor: { type: 'character', id: 'bram' },
+        targets: [{ type: 'npc', id: 'crossroads-peddler' }],
+        witnesses: [
+          { type: 'character', id: 'mira' },
+          { type: 'character', id: 'aldric' },
+          { type: 'npc', id: 'crossroads-peddler' },
+        ],
+        tags: ['negotiation', 'wagon'],
+      },
+    };
+    let game: GameState;
+    let ids: Record<string, string>;
+    let asked: string[];
+
+    beforeEach(async () => {
+      asked = [];
+      const answers = storyteller(recorded);
+      engine = engineWith({
+        ...answers,
+        execute: async request => { asked.push(request.prompt); return answers.execute(request); },
+      });
+      game = await engine.startGame('Aldric', undefined, [{ name: 'Mira' }, { name: 'Bram' }]);
+      await engine.setPlaybackMode(game.id, 'paused');
+      const everyone = db.prepare('SELECT id, name FROM characters').all() as Array<{ id: string; name: string }>;
+      ids = Object.fromEntries(everyone.map(({ id, name }) => [name, id]));
+      await engine.generateNext(game.id, { type: 'dm_continuation' });
+    });
+
+    it('keeps who acted and who saw it', async () => {
+      await engine.submit(game.id, { type: 'ACCEPT' });
+
+      expect(savedBeats(game.id)[0]).toMatchObject({
+        action: 'persuade', actorType: 'character', actorId: ids.Bram, targetId: 'crossroads-peddler',
+      });
+      expect([...savedBeats(game.id)[0]!.witnesses].sort()).toEqual([ids.Mira, game.playerId].sort());
+    });
+
+    it('saves what the DM made the player do instead', async () => {
+      await engine.submit(game.id, {
+        type: 'EDIT',
+        content: 'Aldric quiets Bram and tells Tamsin that he took the cart. He confesses it plainly.',
+      });
+
+      expect(savedBeats(game.id)[0]).toMatchObject({ action: 'confess', actorType: 'player', actorId: game.playerId });
+      expect(savedBeats(game.id)[0]!.tags).not.toContain('negotiation');
+    });
+
+    it('believes the storyteller about the deed when the DM only rewords it', async () => {
+      await engine.submit(game.id, {
+        type: 'EDIT',
+        content: 'Bram looks at Tamsin. "Tell us which way it went and we\'ll call the bandage even."',
+      });
+
+      expect(savedBeats(game.id)[0]).toMatchObject({ action: 'persuade', actorId: ids.Bram });
+    });
+
+    it('tells the storyteller who the player is and lets others answer', () => {
+      expect(asked[0]).toMatch(/- Aldric: .*the player's character/);
+      expect(asked[0]).not.toMatch(/- Bram: .*the player's character/);
+      expect(asked[0]).toContain('"npc_dialogue"');
+      expect(asked[0]).toContain("Only the player answers for the player's character");
+    });
+
+    it('tells the storyteller who arrives with the player, and what everyone is called in the game', async () => {
+      await engine.generateNext(game.id, { type: 'narration' });
+      expect(asked[1]).toContain("The Party: Aldric (the player's character), Mira, Bram");
+      expect(asked[1]).toContain('(id: default-area)');
+      expect(asked[1]).toContain('Tamsin the Peddler (neutral, id: crossroads-peddler)');
+    });
+  });
+
+  it('keeps everyone a deed was done to, as recorded in a real opening scene', async () => {
+    engine = engineWith(storyteller({
+      eventType: 'narration',
+      content: 'Tamsin the Peddler looks up as you arrive, and offers a thin smile.',
+      speaker: null,
+      metadata: {
+        action: 'enter_location',
+        actor: { type: 'player', id: 'party' },
+        targets: [{ type: 'area', id: 'the_crossroads' }, { type: 'npc', id: 'tamsin_the_peddler' }],
+        witnesses: [],
+      },
+    }));
+    const game = await engine.startGame('Aldric');
+    await engine.generateNext(game.id);
+    await engine.submit(game.id, { type: 'ACCEPT' });
+
+    expect(savedBeats(game.id)[0]).toMatchObject({ actorId: game.playerId, witnesses: ['crossroads-peddler'] });
+  });
+
+  it.each([
+    ['Aldric helps Tamsin to her feet and presses ten silver into her hand.', 'help', 'Aldric'],
+    ['Rain begins to fall. You help Mira into the cart.', 'help', 'Aldric'],
+    ['Mira steals the buckle.', 'steal', 'Mira'],
+  ])('counts the deed when the DM injects "%s"', async (content, action, who) => {
+    const game = await engine.startGame('Aldric', undefined, [{ name: 'Mira' }]);
+    // The editor sends what the DM writes as narration, whatever it is about.
+    await engine.inject(game.id, content, 'narration');
+
+    const { id } = db.prepare('SELECT id FROM characters WHERE name = ?').get(who) as { id: string };
+    expect(savedBeats(game.id)[0]).toMatchObject({ eventType: 'party_action', action, actorId: id });
+  });
+
+  it.each([
+    'Rain begins to fall on the crossroads.',
+    'You see smoke in the east.',
+    'A wolf kills a sheep while Aldric sleeps.',
+  ])('leaves it a narration when the DM injects "%s"', async content => {
+    const game = await engine.startGame('Aldric');
+    await engine.inject(game.id, content, 'narration');
+    expect(savedBeats(game.id)[0]).toMatchObject({ eventType: 'narration', actorType: 'system' });
+  });
+
   it('says what went wrong and how to go on when an answer is late', async () => {
     const broadcaster = new BroadcastManager();
     const told = vi.spyOn(broadcaster, 'broadcast');
     engine = new GameEngine({ db, broadcaster, aiProvider: {
       name: 'late',
       isAvailable: async () => true,
-      execute: async () => ({ ok: false, error: { code: 'TIMEOUT', message: 'It took too long.', retryable: true } }),
+      execute: async () => ({ ok: false, error: { code: 'TIMEOUT', message: 'Please run /login', retryable: true } }),
     } });
     const game = await engine.startGame('Aldric');
     await engine.generateNext(game.id);
 
     expect(told).toHaveBeenCalledWith(game.id, {
       type: 'generation_error',
-      error: 'It took too long. Use Regenerate to ask again, or Inject to write your own.',
+      error: 'Please run /login. Use Regenerate to ask again, or Inject to write your own.',
     });
     expect(engine.getEditorState(game.id).status).toBe('idle');
   });

@@ -387,7 +387,7 @@ export class GameEngine {
       this.broadcaster.broadcast(gameId, {
         type: 'generation_error',
         error: retryable
-          ? `${message} Use Regenerate to ask again, or Inject to write your own.`
+          ? `${message.replace(/[.\s]*$/, '.')} Use Regenerate to ask again, or Inject to write your own.`
           : message,
       });
 
@@ -693,15 +693,19 @@ export class GameEngine {
     }
 
     const was = offered?.metadata ?? {};
-    const action = this.eventBuilder.inferAction(content) ?? was.action;
+    // Reworded, a deed is still the one the storyteller named. Only new words for another
+    // deed change it.
+    const written = this.eventBuilder.inferAction(content);
+    const reworded = offered && written === this.eventBuilder.inferAction(offered.content);
+    const action = (reworded ? was.action : undefined) ?? written ?? was.action;
     const metadata: AIStructuredMetadata = {};
     if (action) metadata.action = action;
     const present = this.whoIsPresent(game);
     // The storyteller knows best who acts, unless the DM's words name someone else.
     const actsIn = (words: string): ActorRef | undefined =>
       this.eventBuilder.whoActs(words, eventType, present.partyMembers);
-    const written = actsIn(content);
-    const sameActor = !speaker && (!written || written.id === (offered && actsIn(offered.content))?.id);
+    const doer = actsIn(content);
+    const sameActor = !speaker && (!doer || doer.id === (offered && actsIn(offered.content))?.id);
     if (sameActor && was.actorType && was.actorId) {
       metadata.actor = { type: was.actorType, id: was.actorId };
     }
@@ -863,6 +867,12 @@ export class GameEngine {
     eventType: EventType,
     speaker?: string
   ): Promise<CanonicalEvent> {
+    // The editor sends everything the DM writes as narration, also what the party does.
+    if (eventType === 'narration' && !speaker
+      && this.eventBuilder.tellsPartyDeed(content, this.whoIsPresent(game).partyMembers)) {
+      eventType = 'party_action';
+    }
+
     // Create event directly (no pending content involved)
     const event = this.stateManager.commitEvent(gameId, {
       gameId,
