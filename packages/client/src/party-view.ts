@@ -62,6 +62,8 @@ let speechBubble: SpeechBubble | null = null;
 let gameId: string | null = null;
 let narrativeHistory: NarrativeEntry[] = [];
 let spokenStory = '[]';
+/** Counts the times the story was asked for: a late answer must not undo a newer one */
+let refreshes = 0;
 
 // =============================================================================
 // UI Helpers
@@ -235,8 +237,10 @@ function setupSSEHandlers(): void {
   sseService.on('state_changed', () => {
     // Refresh state on any state change
     if (gameId) {
+      const refresh = ++refreshes;
       fetchPartyViewState(gameId)
         .then(state => {
+          if (refresh !== refreshes) return;
           updateAreaName(state);
           updateSceneInfo(state);
           updateNarration(state);

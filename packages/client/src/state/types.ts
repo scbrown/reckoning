@@ -78,6 +78,8 @@ export interface ClientGameState {
   // Narrative history (for display)
   /** History of narrative entries for the UI */
   narrativeHistory: NarrativeEntry[];
+  /** Whether the server has beats from before the first one in the history */
+  hasOlderBeats: boolean;
 }
 
 // =============================================================================
@@ -109,5 +111,6 @@ export function createInitialState(): ClientGameState {
     isLoading: false,
     error: null,
     narrativeHistory: [],
+    hasOlderBeats: false,
   };
 }

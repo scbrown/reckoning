@@ -70,4 +70,38 @@ describe('DMEditor', () => {
     show(offered('1', 'Rain falls.'));
     expect(notice.style.display).toBe('none');
   });
+
+  describe('when the page is opened again', () => {
+    const openAgain = (state: Partial<ClientGameState>): void => {
+      editor.destroy();
+      editor = new DMEditor({ containerId: 'editor' }, {
+        getState: () => ({ ...createInitialState(), gameId: 'game-1', ...state }),
+        subscribe: () => () => {},
+      } as unknown as GameStateManager);
+      editor.render();
+      textarea = container.querySelector('textarea')!;
+    };
+
+    beforeEach(() => sessionStorage.clear());
+
+    it('still holds what the DM typed about the waiting beat', () => {
+      openAgain(offered('1', 'Rain falls.'));
+      type('Snow falls.');
+      openAgain(offered('1', 'Rain falls.'));
+      expect(textarea.value).toBe('Snow falls.');
+    });
+
+    it('forgets it once it was sent, or for another beat or game', () => {
+      openAgain(offered('1', 'Rain falls.'));
+      type('Snow falls.');
+      openAgain({ ...offered('1', 'Rain falls.'), gameId: 'game-2' });
+      expect(textarea.value).toBe('Rain falls.');
+      openAgain(offered('2', 'The sun comes out.'));
+      expect(textarea.value).toBe('The sun comes out.');
+      type('Clouds gather.');
+      editor.resetEditingState();
+      openAgain(offered('2', 'The sun comes out.'));
+      expect(textarea.value).toBe('The sun comes out.');
+    });
+  });
 });

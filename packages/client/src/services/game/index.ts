@@ -260,6 +260,22 @@ export class GameService {
     );
   }
 
+  /**
+   * Get the newest beats of the story, oldest first
+   * @param gameId - The game ID
+   * @param before - Get the beats told before this one instead
+   */
+  async getStory(
+    gameId: string,
+    before?: string
+  ): Promise<{ beats: CanonicalEvent[]; hasOlder: boolean }> {
+    const query = before ? `?before=${encodeURIComponent(before)}` : '';
+    return this.request<{ beats: CanonicalEvent[]; hasOlder: boolean }>(
+      'GET',
+      `/game/${gameId}/story${query}`
+    );
+  }
+
   // ===========================================================================
   // Save/Load Management
   // ===========================================================================
@@ -290,7 +306,7 @@ export class GameService {
    * @param slotId - The save slot ID to load from
    */
   async loadGame(gameId: string, slotId: string): Promise<GameSession> {
-    const session = await this.request<GameSession>(
+    const { session } = await this.request<{ session: GameSession }>(
       'POST',
       `/game/${gameId}/load`,
       { slotId }

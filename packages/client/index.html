@@ -47,7 +47,8 @@
         gap: 0.5rem;
       }
 
-      .header-actions button {
+      .header-actions button,
+      .header-actions a {
         padding: 0.5rem 1rem;
         background: #222;
         border: 1px solid #444;
@@ -58,7 +59,12 @@
         transition: all 0.2s;
       }
 
-      .header-actions button:hover {
+      .header-actions a {
+        text-decoration: none;
+      }
+
+      .header-actions button:hover,
+      .header-actions a:hover {
         background: #333;
         border-color: #555;
       }
@@ -411,6 +417,7 @@
           <h1>The Reckoning</h1>
           <div class="header-actions">
             <span id="connection-status" class="connection-status disconnected">Disconnected</span>
+            <a id="trial-link" hidden>Go to the trial</a>
             <button id="save-btn">Save</button>
             <button id="load-btn">Load</button>
             <button id="export-btn">Export</button>

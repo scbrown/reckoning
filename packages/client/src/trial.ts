@@ -6,6 +6,14 @@ const root = document.getElementById('trial')!;
 const params = new URLSearchParams(location.search);
 const renderer = new PixelsrcRenderer();
 
+/** The way back is there whatever becomes of the trial. */
+function showWayBack(): void {
+  const gameId = params.get('gameId');
+  const back = document.getElementById('back-to-game') as HTMLAnchorElement;
+  if (gameId) back.href = `/#/game/${encodeURIComponent(gameId)}/view/dm`;
+  back.hidden = !gameId;
+}
+
 async function loadTrial(): Promise<void> {
   const gameId = params.get('gameId');
   const playerId = params.get('playerId');
@@ -14,6 +22,10 @@ async function loadTrial(): Promise<void> {
   if (!response.ok) throw new Error('Unable to load this trial.');
   const trial: TrialPresentation = await response.json();
   root.replaceChildren();
+  if (!trial.deedCount) {
+    root.textContent = 'There is nothing to judge yet, because your character has not done anything in this story so far.';
+    return;
+  }
   const charges = document.createElement('section');
   const heading = document.createElement('h2');
   heading.textContent = 'Charges';
@@ -62,4 +74,5 @@ async function loadTrial(): Promise<void> {
   root.append(verdict);
 }
 
+showWayBack();
 loadTrial().catch(error => { root.textContent = error instanceof Error ? error.message : 'Unable to load trial.'; });

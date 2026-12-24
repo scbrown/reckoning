@@ -27,7 +27,8 @@ export class NarrationDisplay {
   private container: HTMLElement;
   private entries: HTMLElement | null = null;
   private autoScroll: boolean = true;
-  private lastEntryCount: number = 0;
+  /** What is shown now */
+  private shown = '[]';
   private readonly title: string;
   private readonly showAutoScrollToggle: boolean;
 
@@ -91,12 +92,14 @@ export class NarrationDisplay {
   update(narrativeHistory: NarrativeEntry[]): void {
     if (!this.entries) return;
 
-    // Only re-render if entries changed
-    if (narrativeHistory.length !== this.lastEntryCount) {
+    // Only re-render if entries changed. The table sees a limited number of lines, so their
+    // number stays the same while the story goes on.
+    const story = JSON.stringify(narrativeHistory.map(({ type, speaker, content }) => [type, speaker, content]));
+    if (story !== this.shown) {
       this.entries.innerHTML = narrativeHistory
         .map((entry) => this.renderEntry(entry))
         .join('');
-      this.lastEntryCount = narrativeHistory.length;
+      this.shown = story;
 
       if (this.autoScroll) {
         this.scrollToBottom();
@@ -121,7 +124,7 @@ export class NarrationDisplay {
 
     const entryHtml = this.renderEntry(entry);
     this.entries.insertAdjacentHTML('beforeend', entryHtml);
-    this.lastEntryCount++;
+    this.shown = '';
 
     if (this.autoScroll) {
       this.scrollToBottom();
@@ -164,7 +167,7 @@ export class NarrationDisplay {
   clear(): void {
     if (this.entries) {
       this.entries.innerHTML = '';
-      this.lastEntryCount = 0;
+      this.shown = '[]';
     }
   }
 
@@ -181,7 +184,7 @@ export class NarrationDisplay {
   destroy(): void {
     this.container.innerHTML = '';
     this.entries = null;
-    this.lastEntryCount = 0;
+    this.shown = '[]';
   }
 
   // ===========================================================================

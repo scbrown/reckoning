@@ -664,6 +664,7 @@ export async function chronicleRoutes(fastify: FastifyInstance) {
         const reputation = chronicleRepo.getReputationScore(gameId);
 
         return reply.send({
+          deedCount: deeds.length,
           charges,
           verdict,
           ...await buildTrialTestimony(db, gameId, playerId, deeds),
