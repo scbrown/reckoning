@@ -61,6 +61,7 @@ let speechBubble: SpeechBubble | null = null;
 
 let gameId: string | null = null;
 let narrativeHistory: NarrativeEntry[] = [];
+let spokenStory = '[]';
 
 // =============================================================================
 // UI Helpers
@@ -145,6 +146,19 @@ function updateSceneInfo(state: PartyViewState): void {
   }
 }
 
+/**
+ * Read out a beat once it joins the story. An offered beat is the DM's secret
+ * until then.
+ */
+function speakNewNarration(state: PartyViewState): void {
+  const latest = state.narration[state.narration.length - 1];
+  const story = JSON.stringify(state.narration);
+  if (latest && story !== spokenStory) {
+    ttsService.speak({ text: latest, role: 'narrator' }).catch(console.error);
+  }
+  spokenStory = story;
+}
+
 function updateNarration(state: PartyViewState): void {
   // Convert string narration to NarrativeEntry format
   const newEntries: NarrativeEntry[] = state.narration.map((text, index) => {
@@ -226,26 +240,10 @@ function setupSSEHandlers(): void {
           updateAreaName(state);
           updateSceneInfo(state);
           updateNarration(state);
+          speakNewNarration(state);
           updateAvatars(state);
         })
         .catch(err => console.error('[PartyView] Failed to refresh state:', err));
-    }
-  });
-
-  // New narration events
-  sseService.on('generation_complete', (event) => {
-    if (event.content) {
-      const entry: NarrativeEntry = {
-        id: `narr-${Date.now()}`,
-        type: 'narration',
-        content: event.content,
-        timestamp: new Date(),
-      };
-      narrativeHistory.push(entry);
-      narrationDisplay?.addEntry(entry as unknown as import('./state/types.js').NarrativeEntry);
-
-      // Trigger TTS for new narration
-      ttsService.speak({ text: event.content, role: 'narrator' }).catch(console.error);
     }
   });
 
@@ -307,6 +305,7 @@ async function initialize(): Promise<void> {
   try {
     // Fetch initial state
     const state = await fetchPartyViewState(gameId);
+    spokenStory = JSON.stringify(state.narration);
     console.log('[PartyView] Got initial state:', state);
 
     // Initialize components

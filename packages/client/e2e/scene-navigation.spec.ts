@@ -9,6 +9,7 @@
  * - Scene boundary detection triggers transition options
  */
 
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import {
   mockGameAPI,
@@ -142,6 +143,17 @@ const TEST_AREA_HOSTILE = {
   tags: ['camp', 'dangerous'],
 };
 
+/**
+ * Let the real server create the game, but place it in the given area
+ */
+async function startNewGamesIn(page: Page, area: typeof TEST_AREA | typeof TEST_AREA_EMPTY): Promise<void> {
+  await page.route('**/api/game/new', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, session: { ...body.session, currentArea: area } } });
+  });
+}
+
 // =============================================================================
 // Area Display Tests
 // =============================================================================
@@ -186,6 +198,7 @@ test.describe('Area Panel - Current Area Display', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -227,6 +240,7 @@ test.describe('Area Panel - Current Area Display', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -275,6 +289,7 @@ test.describe('Area Panel - NPCs in Area', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -322,6 +337,7 @@ test.describe('Area Panel - NPCs in Area', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -367,6 +383,7 @@ test.describe('Area Panel - NPCs in Area', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -416,6 +433,7 @@ test.describe('Area Panel - NPCs in Area', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA_EMPTY);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -456,6 +474,7 @@ test.describe('Area Panel - NPCs in Area', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA_HOSTILE);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -506,6 +525,7 @@ test.describe('Area Panel - Exits and Transition Options', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -548,6 +568,7 @@ test.describe('Area Panel - Exits and Transition Options', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -596,6 +617,7 @@ test.describe('Area Panel - Exits and Transition Options', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -640,6 +662,7 @@ test.describe('Area Panel - Exits and Transition Options', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -686,6 +709,7 @@ test.describe('Area Panel - Exits and Transition Options', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA_HOSTILE);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -737,6 +761,7 @@ test.describe('Area Panel - Scene Transitions', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -791,6 +816,7 @@ test.describe('Area Panel - Scene Transitions', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -835,6 +861,7 @@ test.describe('Area Panel - Scene Transitions', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -935,6 +962,7 @@ test.describe('Area Panel - Scene Background', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -985,6 +1013,7 @@ test.describe('Area Panel - Accessibility', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -1031,6 +1060,7 @@ test.describe('Area Panel - Accessibility', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
@@ -1075,6 +1105,7 @@ test.describe('Area Panel - Accessibility', () => {
       }
     });
 
+    await startNewGamesIn(mockedPage, TEST_AREA);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 

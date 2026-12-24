@@ -32,10 +32,7 @@ export interface GenerationCompleteEvent extends BaseSSEEvent {
   /** Event type classification */
   eventType: string;
   /** Additional metadata (speaker, suggested actions, etc.) */
-  metadata?: {
-    speaker?: string;
-    suggestedActions?: string[];
-  };
+  metadata?: import('../game/generation.js').GenerationMetadata;
 }
 
 export interface GenerationErrorEvent extends BaseSSEEvent {
@@ -84,12 +81,13 @@ export interface TTSCompleteEvent extends BaseSSEEvent {
 
 export interface EditorStateEvent extends BaseSSEEvent {
   type: 'editor_state';
-  /** Current editor content */
-  content: string;
-  /** Cursor position */
-  cursorPosition?: number;
-  /** Selection range */
-  selection?: { start: number; end: number };
+  /** The editor as the server has it. Also sent on every (re)connection. */
+  editorState: {
+    /** Whether a beat is waiting for the DM */
+    pending: boolean;
+    editedContent: string | null;
+    status: 'idle' | 'editing' | 'generating' | 'regenerating';
+  };
 }
 
 // =============================================================================

@@ -813,7 +813,7 @@ export class DefaultContextBuilder implements ContextBuilder {
     if (this.patternRepo) {
       const player = party.find((m) => m.role === 'player');
       if (player) {
-        const patterns = this.patternRepo.getPlayerPatterns(gameId, player.id);
+        const patterns = this.patternRepo.getPlayerPatterns(gameId, game.playerId);
         playerBehavior = patternsToContext(patterns);
         formattedPlayerBehavior = formatPlayerBehavior(playerBehavior);
 

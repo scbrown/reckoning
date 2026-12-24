@@ -610,7 +610,7 @@ describe('DefaultContextBuilder with PatternRepository', () => {
 
     const context = await builder.build('game-123', 'narration');
 
-    expect(patternRepo.getPlayerPatterns).toHaveBeenCalledWith('game-123', 'char-001');
+    expect(patternRepo.getPlayerPatterns).toHaveBeenCalledWith('game-123', mockGameState.playerId);
     expect(context.playerBehavior).toBeDefined();
     expect(context.playerBehavior?.mercyPercent).toBe(73);
     expect(context.playerBehavior?.socialApproach).toBe('diplomatic');

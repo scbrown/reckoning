@@ -38,6 +38,8 @@ export interface GameSession {
   state: GameState;
   /** The player character */
   player: Character;
+  /** Others in the player's party. Snapshots from older saves do not have it. */
+  companions?: Character[];
   /** The currently loaded area */
   currentArea: Area;
   /** Recent events for context */

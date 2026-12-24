@@ -184,6 +184,7 @@ function mountDMView(): void {
   }
 
   dmView.mount();
+  void dmView.loadGame();
 
   // Start connection status polling
   if (connectionStatusInterval) {
@@ -297,19 +298,11 @@ async function handleLoadGame(): Promise<void> {
   saveLoadModal?.openLoad();
 }
 
-async function handleGameStarted(): Promise<void> {
+function handleGameStarted(): void {
   const gameId = stateManager?.getState().gameId;
   if (gameId) {
-    // Navigate to DM view
+    // The route change mounts the DM view, which shows the opening scene
     router.navigateToGame(gameId, 'dm');
-
-    // Trigger first generation
-    try {
-      await dmView?.startGame();
-    } catch (error) {
-      console.error('[Main] Failed to start game:', error);
-      showError(error instanceof Error ? error.message : 'Failed to start game');
-    }
   }
 }
 
@@ -429,12 +422,11 @@ function initializeAppComponents(): void {
       console.log('[Main] Game loaded:', slot.name);
       handleGameLoaded();
     },
-    onNewGame: async (playerName, description) => {
+    onNewGame: async (playerName, description, companions) => {
       console.log('[Main] Starting new game for:', playerName);
       showLoading(true, 'Creating your world...', 'Setting up game session');
       try {
-        await stateManager?.startNewGame(playerName, description);
-        updateLoadingStatus('Connecting...', 'Establishing real-time connection');
+        await stateManager?.startNewGame(playerName, description, companions);
         handleGameStarted();
       } catch (error) {
         showLoading(false);

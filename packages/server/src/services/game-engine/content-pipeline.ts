@@ -192,7 +192,11 @@ export class ContentPipeline {
       eventType: generatedContent.eventType,
       content: generatedContent.content,
       npcsPresent: context.npcsPresent.map(npc => ({ id: npc.id, name: npc.name })),
-      partyMembers: context.party.map(char => ({ id: char.id, name: char.name })),
+      playerId: context.gameState.playerId,
+      partyMembers: context.party.map(char => ({
+        id: char.role === 'player' ? context.gameState.playerId : char.id,
+        name: char.name,
+      })),
       locationId: context.currentArea.id,
     };
     if (aiMetadata) {
@@ -219,9 +223,7 @@ export class ContentPipeline {
     if (structuredData.targetId) {
       generatedContent.metadata.targetId = structuredData.targetId;
     }
-    if (structuredData.witnesses.length > 0) {
-      generatedContent.metadata.witnesses = structuredData.witnesses;
-    }
+    generatedContent.metadata.witnesses = structuredData.witnesses;
     if (structuredData.tags.length > 0) {
       generatedContent.metadata.tags = structuredData.tags;
     }
@@ -382,7 +384,9 @@ export class ContentPipeline {
         const partyContext: PartyContext = {
           party: context.party,
           currentArea: context.currentArea,
-          recentEvents: [], // Would need to convert from strings
+          recentEvents: [],
+          recentHistory: context.recentHistory,
+          npcs: context.npcsPresent,
         };
         // Only add dmGuidance if defined
         if (context.dmGuidance !== undefined) {
@@ -918,7 +922,7 @@ export class ContentPipeline {
       }
       if (Array.isArray(parsedResponse.witnesses)) {
         const witnesses = this.parseWitnessRefs(parsedResponse.witnesses);
-        if (witnesses.length > 0) {
+        if (witnesses.length > 0 || parsedResponse.witnesses.length === 0) {
           topLevelMetadata.witnesses = witnesses;
         }
       }
@@ -950,7 +954,7 @@ export class ContentPipeline {
     }
     if (Array.isArray(metadata.witnesses)) {
       const witnesses = this.parseWitnessRefs(metadata.witnesses);
-      if (witnesses.length > 0) {
+      if (witnesses.length > 0 || metadata.witnesses.length === 0) {
         aiMetadata.witnesses = witnesses;
       }
     }

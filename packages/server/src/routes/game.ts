@@ -24,6 +24,7 @@ import {
   TraitRepository,
   RelationshipRepository,
   EmergenceNotificationRepository,
+  PARTY_LIMITS,
 } from '../db/repositories/index.js';
 import { EvolutionService } from '../services/evolution/evolution-service.js';
 import {
@@ -33,7 +34,7 @@ import {
   MockAIProvider,
   shouldUseMockAI,
 } from '../services/index.js';
-import { createGameEngine, type GameEngine } from '../services/game-engine/index.js';
+import { createGameEngine, type GameEngine, type NewPartyMember } from '../services/game-engine/index.js';
 
 // =============================================================================
 // Types
@@ -42,6 +43,7 @@ import { createGameEngine, type GameEngine } from '../services/game-engine/index
 interface NewGameRequest {
   playerName: string;
   playerDescription?: string;
+  companions?: NewPartyMember[];
 }
 
 interface SaveGameRequest {
@@ -141,6 +143,20 @@ const newGameSchema = {
     properties: {
       playerName: { type: 'string', minLength: 1, maxLength: 50 },
       playerDescription: { type: 'string', maxLength: 500 },
+      companions: {
+        type: 'array',
+        maxItems: PARTY_LIMITS.member + PARTY_LIMITS.companion,
+        items: {
+          type: 'object',
+          required: ['name'],
+          properties: {
+            name: { type: 'string', minLength: 1, maxLength: 50 },
+            description: { type: 'string', maxLength: 500 },
+            class: { type: 'string', maxLength: 50 },
+          },
+          additionalProperties: false,
+        },
+      },
     },
   },
 };
@@ -345,11 +361,11 @@ export async function gameRoutes(fastify: FastifyInstance) {
     '/new',
     { schema: newGameSchema },
     async (request: FastifyRequest<{ Body: NewGameRequest }>, reply: FastifyReply) => {
-      const { playerName, playerDescription } = request.body;
+      const { playerName, playerDescription, companions } = request.body;
 
       try {
         const engine = getGameEngine();
-        const gameState = await engine.startGame(playerName, playerDescription);
+        const gameState = await engine.startGame(playerName, playerDescription, companions);
 
         // Get the full session
         const session = gameRepo.getSession(gameState.id);
@@ -729,7 +745,7 @@ export async function gameRoutes(fastify: FastifyInstance) {
       reply: FastifyReply
     ) => {
       const { id } = request.params;
-      const { content, eventType } = request.body;
+      const { content, eventType, speaker } = request.body;
 
       try {
         const game = gameRepo.findById(id);
@@ -738,7 +754,7 @@ export async function gameRoutes(fastify: FastifyInstance) {
         }
 
         const engine = getGameEngine();
-        const event = await engine.inject(id, content, eventType);
+        const event = await engine.inject(id, content, eventType, speaker);
 
         // Get updated game state and session
         const updatedGame = gameRepo.findById(id);

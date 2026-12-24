@@ -5,6 +5,15 @@
  */
 
 /**
+ * Someone chosen to travel with the player in a new game
+ */
+export interface NewCompanion {
+  name: string;
+  class: string;
+  description: string;
+}
+
+/**
  * A saved game slot
  */
 export interface SaveSlot {

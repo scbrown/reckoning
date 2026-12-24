@@ -8,14 +8,14 @@
  * - Delete saves with confirmation
  */
 
-import { gameService, type SaveSlot } from '../services/game/index.js';
+import { gameService, type NewCompanion, type SaveSlot } from '../services/game/index.js';
 
 export type ModalView = 'closed' | 'save' | 'load' | 'confirm-delete' | 'new-game' | 'add-party' | 'generate-world' | 'dm-review';
 
 export interface SaveLoadModalCallbacks {
   onSave?: (slot: SaveSlot) => void;
   onLoad?: (slot: SaveSlot) => void;
-  onNewGame?: (playerName: string, description?: string) => Promise<void>;
+  onNewGame?: (playerName: string, description?: string, companions?: NewCompanion[]) => Promise<void>;
   onDelete?: (slotId: string) => void;
   onClose?: () => void;
 }
@@ -23,12 +23,6 @@ export interface SaveLoadModalCallbacks {
 /**
  * Save/Load Modal Component
  */
-interface PartyMember {
-  name: string;
-  description: string;
-  class: string;
-}
-
 interface WorldSettings {
   theme: string;
   tone: string;
@@ -38,11 +32,14 @@ interface WorldSettings {
 interface NewGameWizardState {
   playerName: string;
   playerDescription: string;
-  partyMembers: PartyMember[];
+  partyMembers: NewCompanion[];
   worldSettings: WorldSettings;
   generatedWorldPreview: string | null;
   isGenerating: boolean;
 }
+
+/** The most companions the server accepts in one party */
+const MAX_COMPANIONS = 4;
 
 export class SaveLoadModal {
   private container: HTMLElement;
@@ -714,6 +711,7 @@ export class SaveLoadModal {
   }
 
   private renderAddPartyView(): void {
+    const isFull = this.wizardState.partyMembers.length >= MAX_COMPANIONS;
     const partyHtml = this.wizardState.partyMembers.length > 0
       ? this.wizardState.partyMembers.map((member, idx) => `
         <div class="party-member-item">
@@ -746,7 +744,7 @@ export class SaveLoadModal {
         </div>
         <div class="form-row">
           <input type="text" id="member-desc-input" placeholder="Description (optional)..." style="flex: 1;" />
-          <button class="btn-secondary" id="add-member-btn">Add</button>
+          <button class="btn-secondary" id="add-member-btn" ${isFull ? 'disabled title="A party holds four companions"' : ''}>Add</button>
         </div>
       </div>
       <div class="button-row">
@@ -967,13 +965,11 @@ export class SaveLoadModal {
     beginBtn.textContent = 'Starting...';
 
     try {
-      // Create the game with all the wizard state
-      await gameService.newGame(
+      await this.callbacks.onNewGame?.(
         this.wizardState.playerName,
-        this.wizardState.playerDescription || undefined
+        this.wizardState.playerDescription || undefined,
+        this.wizardState.partyMembers
       );
-
-      this.callbacks.onNewGame?.(this.wizardState.playerName, this.wizardState.playerDescription || undefined);
       this.resetWizardState();
       this.close();
     } catch (error) {

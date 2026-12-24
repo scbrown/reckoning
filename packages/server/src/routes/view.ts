@@ -78,7 +78,7 @@ export async function viewRoutes(fastify: FastifyInstance) {
     // Get recent narration (last 20 events)
     const recentEvents = eventRepo.getRecentContext(gameId, 20);
     const recentNarration = recentEvents
-      .filter(e => e.eventType === 'narration' || e.eventType === 'party_dialogue' || e.eventType === 'npc_dialogue')
+      .filter(e => e.eventType !== 'dm_injection')
       .map(e => e.speaker ? `${e.speaker}: ${e.content}` : e.content);
 
     // Get all traits for this game

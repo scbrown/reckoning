@@ -11,7 +11,11 @@ export async function buildTrialTestimony(
   const testimony: TrialTestimony[] = [];
   const memories = new MemoryJournalRepository(db);
   for (const id of new Set(events.flatMap(event => event.witnesses))) {
-    const npc = db.prepare('SELECT name, disposition FROM npcs WHERE id = ?').get(id) as
+    // Someone met on the way, or a companion of the accused.
+    const npc = db.prepare(`
+      SELECT name, disposition FROM npcs WHERE id = ?
+      UNION ALL SELECT name, 'friendly' FROM characters WHERE id = ?
+    `).get(id, id) as
       { name: string; disposition: 'hostile' | 'neutral' | 'friendly' } | undefined;
     if (!npc) continue;
     const witnessed = events.filter(event => event.witnesses.includes(id));
