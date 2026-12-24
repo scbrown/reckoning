@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 962" width="440" height="962" role="img" aria-labelledby="t d">
   <title id="t">The road to the trial: Reckoning, December 2026 to May 2027</title>
-  <desc id="d">Animated timeline from December 2026 to May 2027. A small pixel portrait of the player walks down a thread past three stages. Now, December: new games open on their first scene without a refresh, and deeds are recorded with their witnesses. Next, January and February: worlds you ask for in January; your own screen, joined by code from a phone, from January to February; challenges that fit your habits and the memory journal in February. Later, March to May: faces and places in March; an opening scene from March to April; the Chronicle in April; the full trial in May. At the end the portrait stands beside two other versions of itself, a dark one with red eyes from the bandit's memory and a bright one with blue eyes from the child's memory. Each witness remembers a different person.</desc>
+  <desc id="d">Animated timeline from December 2026 to May 2027. A small pixel portrait of the player walks down a thread past three stages. Now, December, both done: new games open on their first scene without a refresh, and deeds are recorded with their witnesses. Next, January and February: worlds you ask for in January; your own screen, joined by code from a phone, from January to February; challenges that fit your habits and the memory journal in February. Later, March to May: faces and places in March; an opening scene from March to April; the Chronicle in April; the full trial in May. At the end the portrait stands beside two other versions of itself, a dark one with red eyes from the bandit's memory and a bright one with blue eyes from the child's memory. Each witness remembers a different person.</desc>
   <!-- Edit by hand. Colours come from packages/client/trial.html. The portrait is the sample
        hero from packages/server/src/services/pixelsrc/primer.ts, drawn by the game's renderer;
        the two memories use the witness palettes from services/chronicle/testimony.ts.
@@ -47,10 +47,10 @@
     <text x="102" y="119" font-size="15" font-weight="700" letter-spacing="1.5" fill="#fbbf24">NOW</text>
     <text x="410" y="119" font-size="15" text-anchor="end" fill="#fbbf24">December 2026</text>
     <text x="102" y="152" font-size="18" font-weight="700" fill="#eee5d5">First scene, no refresh</text>
-    <text x="410" y="152" font-size="14" text-anchor="end" fill="#fbbf24">Dec</text>
+    <text x="410" y="152" font-size="14" text-anchor="end" fill="#fbbf24">Done</text>
     <text x="102" y="172" font-size="15" fill="#d3c8b6">New games open without a hitch</text>
     <text x="102" y="204" font-size="18" font-weight="700" fill="#eee5d5">Deeds with witnesses</text>
-    <text x="410" y="204" font-size="14" text-anchor="end" fill="#fbbf24">Dec</text>
+    <text x="410" y="204" font-size="14" text-anchor="end" fill="#fbbf24">Done</text>
     <text x="102" y="224" font-size="15" fill="#d3c8b6">Who did what, and who saw it</text>
   </g>
 
@@ -61,7 +61,7 @@
     <text x="410" y="285" font-size="15" text-anchor="end" fill="#9fb0fb">January and February 2027</text>
     <text x="102" y="318" font-size="18" font-weight="700" fill="#eee5d5">Worlds you ask for</text>
     <text x="410" y="318" font-size="14" text-anchor="end" fill="#9fb0fb">Jan</text>
-    <text x="102" y="338" font-size="15" fill="#d3c8b6">Your idea, your tone, your party</text>
+    <text x="102" y="338" font-size="15" fill="#d3c8b6">Your idea, your theme, your tone</text>
     <text x="102" y="370" font-size="18" font-weight="700" fill="#eee5d5">Your own screen</text>
     <text x="410" y="370" font-size="14" text-anchor="end" fill="#9fb0fb">Jan–Feb</text>
     <text x="102" y="390" font-size="15" fill="#d3c8b6">Join by code from your phone</text>
