@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 962" width="440" height="962" role="img" aria-labelledby="t d">
+  <title id="t">The road to the trial: Reckoning, December 2026 to May 2027</title>
+  <desc id="d">Animated timeline from December 2026 to May 2027. A small pixel portrait of the player walks down a thread past three stages. Now, December: new games open on their first scene without a refresh, and deeds are recorded with their witnesses. Next, January and February: worlds you ask for in January; your own screen, joined by code from a phone, from January to February; challenges that fit your habits and the memory journal in February. Later, March to May: faces and places in March; an opening scene from March to April; the Chronicle in April; the full trial in May. At the end the portrait stands beside two other versions of itself, a dark one with red eyes from the bandit's memory and a bright one with blue eyes from the child's memory. Each witness remembers a different person.</desc>
+  <!-- Edit by hand. Colours come from packages/client/trial.html. The portrait is the sample
+       hero from packages/server/src/services/pixelsrc/primer.ts, drawn by the game's renderer;
+       the two memories use the witness palettes from services/chronicle/testimony.ts.
+       Without the animation block everything is visible and stands still. -->
+  <style>
+    text { font-family: Georgia, 'Times New Roman', serif; }
+    image { image-rendering: pixelated; }
+    @media (prefers-reduced-motion: no-preference) {
+      .traveller { animation: travel 20s ease-in-out infinite; }
+      .thread { transform-origin: 44px 114px; animation: thread 20s ease-in-out infinite; }
+      .next { animation: next 20s linear infinite; }
+      .later { animation: later 20s linear infinite; }
+      .memory { animation: memory 20s linear infinite; }
+    }
+    @keyframes travel {
+      0% { transform: translateY(-748px); opacity: 0; }
+      2%, 14% { transform: translateY(-748px); opacity: 1; }
+      24%, 38% { transform: translateY(-582px); }
+      48%, 62% { transform: translateY(-312px); }
+      72%, 98% { transform: none; opacity: 1; }
+      100% { transform: none; opacity: 0; }
+    }
+    @keyframes thread {
+      0%, 14% { transform: scaleY(0.02); }
+      24%, 38% { transform: scaleY(0.228); }
+      48%, 62% { transform: scaleY(0.599); }
+      72%, 100% { transform: none; }
+    }
+    @keyframes next { 0%, 18% { opacity: .6; } 24%, 98% { opacity: 1; } 100% { opacity: .6; } }
+    @keyframes later { 0%, 42% { opacity: .6; } 48%, 98% { opacity: 1; } 100% { opacity: .6; } }
+    @keyframes memory { 0%, 72% { opacity: .15; } 78%, 98% { opacity: 1; } 100% { opacity: .15; } }
+  </style>
+
+  <rect x="1" y="1" width="438" height="960" rx="12" fill="#181522" stroke="#7e6851" stroke-width="2"/>
+  <text x="20" y="42" font-size="26" font-weight="700" fill="#eee5d5">The road to the trial</text>
+  <text x="20" y="68" font-size="15" fill="#d3c8b6">Dates are targets and will move.</text>
+
+  <path d="M44 114V842" stroke="#7e6851" stroke-width="2" stroke-dasharray="2 6"/>
+  <path class="thread" d="M44 114V842" stroke="#fbbf24" stroke-width="2"/>
+
+  <g class="stage now">
+    <rect x="88" y="92" width="336" height="150" rx="6" fill="#292334" stroke="#fbbf24"/>
+    <circle cx="44" cy="114" r="7" fill="#fbbf24" stroke="#fbbf24" stroke-width="2"/>
+    <text x="102" y="119" font-size="15" font-weight="700" letter-spacing="1.5" fill="#fbbf24">NOW</text>
+    <text x="410" y="119" font-size="15" text-anchor="end" fill="#fbbf24">December 2026</text>
+    <text x="102" y="152" font-size="18" font-weight="700" fill="#eee5d5">First scene, no refresh</text>
+    <text x="410" y="152" font-size="14" text-anchor="end" fill="#fbbf24">Dec</text>
+    <text x="102" y="172" font-size="15" fill="#d3c8b6">New games open without a hitch</text>
+    <text x="102" y="204" font-size="18" font-weight="700" fill="#eee5d5">Deeds with witnesses</text>
+    <text x="410" y="204" font-size="14" text-anchor="end" fill="#fbbf24">Dec</text>
+    <text x="102" y="224" font-size="15" fill="#d3c8b6">Who did what, and who saw it</text>
+  </g>
+
+  <g class="stage next">
+    <rect x="88" y="258" width="336" height="254" rx="6" fill="#292334" stroke="#9fb0fb"/>
+    <circle cx="44" cy="280" r="7" fill="#181522" stroke="#9fb0fb" stroke-width="2"/>
+    <text x="102" y="285" font-size="15" font-weight="700" letter-spacing="1.5" fill="#9fb0fb">NEXT</text>
+    <text x="410" y="285" font-size="15" text-anchor="end" fill="#9fb0fb">January and February 2027</text>
+    <text x="102" y="318" font-size="18" font-weight="700" fill="#eee5d5">Worlds you ask for</text>
+    <text x="410" y="318" font-size="14" text-anchor="end" fill="#9fb0fb">Jan</text>
+    <text x="102" y="338" font-size="15" fill="#d3c8b6">Your idea, your tone, your party</text>
+    <text x="102" y="370" font-size="18" font-weight="700" fill="#eee5d5">Your own screen</text>
+    <text x="410" y="370" font-size="14" text-anchor="end" fill="#9fb0fb">Jan–Feb</text>
+    <text x="102" y="390" font-size="15" fill="#d3c8b6">Join by code from your phone</text>
+    <text x="102" y="422" font-size="18" font-weight="700" fill="#eee5d5">Challenges that fit you</text>
+    <text x="410" y="422" font-size="14" text-anchor="end" fill="#9fb0fb">Feb</text>
+    <text x="102" y="442" font-size="15" fill="#d3c8b6">The story tests your habits</text>
+    <text x="102" y="474" font-size="18" font-weight="700" fill="#eee5d5">The memory journal</text>
+    <text x="410" y="474" font-size="14" text-anchor="end" fill="#9fb0fb">Feb</text>
+    <text x="102" y="494" font-size="15" fill="#d3c8b6">What your character believes</text>
+  </g>
+
+  <g class="stage later">
+    <rect x="88" y="528" width="336" height="254" rx="6" fill="#292334" stroke="#cba3ec"/>
+    <circle cx="44" cy="550" r="7" fill="#181522" stroke="#cba3ec" stroke-width="2"/>
+    <text x="102" y="555" font-size="15" font-weight="700" letter-spacing="1.5" fill="#cba3ec">LATER</text>
+    <text x="410" y="555" font-size="15" text-anchor="end" fill="#cba3ec">March to May 2027</text>
+    <text x="102" y="588" font-size="18" font-weight="700" fill="#eee5d5">Faces and places</text>
+    <text x="410" y="588" font-size="14" text-anchor="end" fill="#cba3ec">Mar</text>
+    <text x="102" y="608" font-size="15" fill="#d3c8b6">Portraits and scenes in play</text>
+    <text x="102" y="640" font-size="18" font-weight="700" fill="#eee5d5">An opening scene</text>
+    <text x="410" y="640" font-size="14" text-anchor="end" fill="#cba3ec">Mar–Apr</text>
+    <text x="102" y="660" font-size="15" fill="#d3c8b6">Each world introduces itself</text>
+    <text x="102" y="692" font-size="18" font-weight="700" fill="#eee5d5">The Chronicle</text>
+    <text x="410" y="692" font-size="14" text-anchor="end" fill="#cba3ec">Apr</text>
+    <text x="102" y="712" font-size="15" fill="#d3c8b6">A biased historian writes you up</text>
+    <text x="102" y="744" font-size="18" font-weight="700" fill="#eee5d5">The full trial</text>
+    <text x="410" y="744" font-size="14" text-anchor="end" fill="#cba3ec">May</text>
+    <text x="102" y="764" font-size="15" fill="#d3c8b6">Question witnesses, face a verdict</text>
+  </g>
+
+  <text x="88" y="820" font-size="16" font-style="italic" fill="#eee5d5">Each witness remembers a different person.</text>
+  <g class="memory">
+    <image x="170" y="842" width="60" height="80" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAQCAYAAAAiYZ4HAAAAtklEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/yr0Plmd70lR5tXohf/JMnCKDyr0PlX4fKM/317T3f+05vy/Pznj/ykzwTlX8dgufycr//C9zv5X7/F3guVJ7LX7z6m3G/v3j1N+O5UPnXofKvQ+VfB/FMN9zwkuaFuOuuvxWAAN7+pd7BvAh+/G9+TJV/HSr/OlT+dfhHQH8W8pKx1vUAAAAASUVORK5CYII="/>
+    <text x="200" y="944" font-size="14" text-anchor="middle" fill="#e39aa9">The bandit’s memory</text>
+  </g>
+  <g class="memory">
+    <image x="315" y="842" width="60" height="80" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAQCAYAAAAiYZ4HAAAAtUlEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/yr0Plmd70lR5tXohf/JMnCKDyr0PlX4fKM/317T1P+Y1P5/l5+Ot9Ps9E5V+H4Lm81zMezP3e6xkP5rlQeS7f86Bbud/3POhWnguVfx0q/zpU/nUQz3TDDS9pXoi77vpbAQjgdT7qO82L4Le+5n1V+deh8q9D5V+HfwRIxxby4RumdAAAAABJRU5ErkJggg=="/>
+    <text x="345" y="944" font-size="14" text-anchor="middle" fill="#8fd0dd">The child’s memory</text>
+  </g>
+  <text x="44" y="944" font-size="14" text-anchor="middle" fill="#eee5d5">You</text>
+  <image class="traveller" x="14" y="842" width="60" height="80" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAQCAYAAAAiYZ4HAAAAtklEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/yr0Plmd70lR5tXohf/JMnCKDyr0PlX4fKM/317T1//p0fyfPz8u/7tTwTlX8dgufyRl/7vdzvjb72e3kuVJ7Lr3zke3K/X/nI9+S5UPnXofKvQ+VfB/FMN9zwkuaFuOuuvxWAAF71Xb/cvAj+8Ac/XpV/HSr/OlT+dfhHRjUW8h1/p64AAAAASUVORK5CYII="/>
+</svg>

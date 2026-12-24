@@ -3,7 +3,7 @@ title: Contributing Guide
 type: contributing
 status: active
 created: 2026-01-10
-updated: 2026-01-10
+updated: 2026-12-24
 authors:
   - human
 related:
@@ -143,6 +143,8 @@ just check
 3. **Make changes** and test locally
 4. **Commit**: `just commit "Your message"`
 5. **Complete task**: `just done <task-id>`
+
+A pull request that finishes something listed in the [roadmap](ROADMAP.md) updates the roadmap too.
 
 ## Getting Help
 
