@@ -20,7 +20,8 @@ export class NarratorOutput {
   private entries: HTMLElement | null = null;
   private autoScroll: boolean = true;
   private unsubscribe: (() => void) | null = null;
-  private lastEntryCount: number = 0;
+  /** The beats that are shown now, by their ids */
+  private shown: string[] = [];
 
   constructor(config: NarratorOutputConfig, state: GameStateManager) {
     const container = document.getElementById(config.containerId);
@@ -79,16 +80,27 @@ export class NarratorOutput {
   update(state: ClientGameState): void {
     if (!this.entries) return;
 
-    const narrativeHistory = state.narrativeHistory;
+    const { narrativeHistory, hasOlderBeats } = state;
+    const ids = narrativeHistory.map(({ id }) => id);
+    const hadOlderBeats = this.entries.querySelector('.narrator-older') !== null;
 
     // Only re-render if entries changed
-    if (narrativeHistory.length !== this.lastEntryCount) {
-      this.entries.innerHTML = narrativeHistory
-        .map((entry) => this.renderEntry(entry))
-        .join('');
-      this.lastEntryCount = narrativeHistory.length;
+    if (hasOlderBeats !== hadOlderBeats || ids.join() !== this.shown.join()) {
+      const { scrollHeight, scrollTop } = this.entries;
+      const last = this.shown[this.shown.length - 1];
+      const isOnlyLongerAbove = last !== undefined && last === ids[ids.length - 1];
 
-      if (this.autoScroll) {
+      this.entries.innerHTML = (hasOlderBeats
+        ? '<button type="button" class="narrator-older">Show earlier beats</button>'
+        : '') + narrativeHistory.map((entry) => this.renderEntry(entry)).join('');
+      this.entries.querySelector('.narrator-older')
+        ?.addEventListener('click', () => void this.state.loadOlderBeats());
+      this.shown = ids;
+
+      if (isOnlyLongerAbove) {
+        // Whoever reads the older beats stays at the same line.
+        this.entries.scrollTop = scrollTop + this.entries.scrollHeight - scrollHeight;
+      } else if (this.autoScroll) {
         this.scrollToBottom();
       }
     } else {
@@ -111,7 +123,7 @@ export class NarratorOutput {
 
     const entryHtml = this.renderEntry(entry);
     this.entries.insertAdjacentHTML('beforeend', entryHtml);
-    this.lastEntryCount++;
+    this.shown.push(entry.id);
 
     if (this.autoScroll) {
       this.scrollToBottom();
@@ -147,7 +159,7 @@ export class NarratorOutput {
   clear(): void {
     if (this.entries) {
       this.entries.innerHTML = '';
-      this.lastEntryCount = 0;
+      this.shown = [];
     }
   }
 
@@ -274,6 +286,17 @@ export class NarratorOutput {
 
       .narrator-entries::-webkit-scrollbar-thumb:hover {
         background: #444;
+      }
+
+      .narrator-older {
+        align-self: center;
+        flex-shrink: 0;
+        padding: 0.4rem 1rem;
+        background: #222;
+        border: 1px solid #444;
+        border-radius: 4px;
+        color: #e0e0e0;
+        cursor: pointer;
       }
 
       .narrative-entry {

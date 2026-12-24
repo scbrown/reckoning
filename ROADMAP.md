@@ -30,28 +30,31 @@ ElevenLabs key.
 
 The storyteller offers a beat. You accept it, edit it, ask for another or write your own, and
 only then does it join the story and the next one arrive. The party is the one you choose when
-you start the game.
+you start the game. Reload the page, or open a saved game, and the story, the party and the
+waiting beat are still there. A long game opens on its newest beats and shows earlier ones when
+you ask.
 
-<img src="assets/roadmap/dungeon-master-view.png" width="720" alt="The Dungeon Master screen. On the left a party of three, in the middle the Crossroads, the story so far and an editor holding the next suggested beat, on the right buttons to accept, edit, regenerate or inject. A strip at the bottom previews what the players see.">
+<img src="assets/roadmap/dungeon-master-view.png" width="720" alt="The Dungeon Master screen. On the left a party of three, in the middle the Crossroads, the story so far and an editor holding the next suggested beat, on the right buttons to accept, edit, regenerate or inject. A link at the top goes to the trial. A strip at the bottom previews what the players see.">
 
 ### A screen for the whole table
 
-A second page shows only the story, with no controls and no secrets, and follows along as you
-accept beats. It is still plain: no faces and no scenery yet.
+A second page shows only the newest part of the story, with no controls and no secrets, and
+follows along as you accept beats. It is still plain: no faces and no scenery yet.
 
 <img src="assets/roadmap/party-view.png" width="720" alt="The shared party screen: the place name, The Crossroads, a green Connected light, and the three accepted lines of story.">
 
 ### A trial with witnesses from your game
 
 The trial page reads the charges and hears everyone who saw your deeds, and the person each deed
-was done to. Each tells in a sentence or two what they saw; the opening scene is not a charge.
+was done to. A link on the Dungeon Master screen takes you there, and another brings you back to
+the same place in the game. Before your first deed it says why there is nothing to judge yet.
+Each witness tells in a sentence or two what they saw; the opening scene is not a charge.
 This one comes from a game of five beats, played with the practice storyteller. The witnesses do
 not disagree yet. Memories that bend come with the memory journal under
 [Next](#next-january-and-february-2027). The page can also draw you the way each witness
-remembers you, but play does not make a portrait yet. The Dungeon Master screen has no
-link to the trial yet either; you open the page by its address.
+remembers you, but play does not make a portrait yet.
 
-<img src="assets/roadmap/trial.png" width="720" alt="The trial page of a played game. Charges: the player helped a loaded cart out of a ditch, confessed to taking the cart, and let a thief go. Three witnesses speak for the defense, each with one sentence for each deed. Mira and Bram, the companions, saw Aldric confess to Tamsin. Tamsin the Peddler says: Aldric confessed to me. The verdict says too little is known of this traveler to render judgment.">
+<img src="assets/roadmap/trial.png" width="720" alt="The trial page of a played game, with a link back to the game. Charges: the player helped a loaded cart out of a ditch, confessed to taking the cart, and let a thief go. Three witnesses speak for the defense, each with one sentence for each deed. Mira and Bram, the companions, saw Aldric confess to Tamsin. Tamsin the Peddler says: Aldric confessed to me. The verdict says too little is known of this traveler to render judgment.">
 
 ## Now: December 2026
 

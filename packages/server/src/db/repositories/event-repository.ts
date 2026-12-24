@@ -106,9 +106,25 @@ export class EventRepository {
       SELECT id, game_id, turn, timestamp, event_type, content, original_generated, speaker, location_id, witnesses,
              action, actor_type, actor_id, target_type, target_id, tags
       FROM events WHERE game_id = ?
-      ORDER BY timestamp DESC
+      ORDER BY timestamp DESC, rowid DESC
       LIMIT ?
     `).all(gameId, limit) as EventRow[];
+
+    return rows.map(row => this.rowToEvent(row)).reverse();
+  }
+
+  /**
+   * Get the beats told just before a given one, in the order they were told
+   */
+  findBefore(gameId: string, eventId: string, limit: number): CanonicalEvent[] {
+    const rows = this.db.prepare(`
+      SELECT id, game_id, turn, timestamp, event_type, content, original_generated, speaker, location_id, witnesses,
+             action, actor_type, actor_id, target_type, target_id, tags
+      FROM events
+      WHERE game_id = ? AND (timestamp, rowid) < (SELECT timestamp, rowid FROM events WHERE id = ?)
+      ORDER BY timestamp DESC, rowid DESC
+      LIMIT ?
+    `).all(gameId, eventId, limit) as EventRow[];
 
     return rows.map(row => this.rowToEvent(row)).reverse();
   }

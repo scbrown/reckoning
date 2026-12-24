@@ -46,6 +46,11 @@ interface NewGameRequest {
   companions?: NewPartyMember[];
 }
 
+interface StoryQuery {
+  /** Give the beats told before this one, instead of the newest */
+  before?: string;
+}
+
 interface SaveGameRequest {
   name: string;
 }
@@ -106,6 +111,9 @@ interface EmergenceAcknowledgeRequest {
 interface EmergenceDismissRequest {
   dmNotes?: string;
 }
+
+/** How many beats of the story are sent at once */
+const STORY_PAGE = 50;
 
 // =============================================================================
 // Service Instances (lazily initialized)
@@ -426,6 +434,37 @@ export async function gameRoutes(fastify: FastifyInstance) {
       } catch (error) {
         request.log.error(error, 'Failed to get game');
         return sendError(reply, 500, 'INTERNAL_ERROR', 'Failed to get game state');
+      }
+    }
+  );
+
+  /**
+   * GET /api/game/:id/story
+   * Get the newest beats of the story, or those before a given one, oldest first
+   */
+  fastify.get<{ Params: { id: string }; Querystring: StoryQuery }>(
+    '/:id/story',
+    async (
+      request: FastifyRequest<{ Params: { id: string }; Querystring: StoryQuery }>,
+      reply: FastifyReply
+    ) => {
+      const { id } = request.params;
+      const { before } = request.query;
+
+      try {
+        if (!gameRepo.findById(id)) {
+          return sendError(reply, 404, 'GAME_NOT_FOUND', `Game not found: ${id}`);
+        }
+
+        // One more than is sent tells whether there are older ones.
+        const beats = before
+          ? eventRepo.findBefore(id, before, STORY_PAGE + 1)
+          : eventRepo.getRecentContext(id, STORY_PAGE + 1);
+
+        return reply.send({ beats: beats.slice(-STORY_PAGE), hasOlder: beats.length > STORY_PAGE });
+      } catch (error) {
+        request.log.error(error, 'Failed to get the story');
+        return sendError(reply, 500, 'INTERNAL_ERROR', 'Failed to get the story');
       }
     }
   );

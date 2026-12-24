@@ -143,6 +143,8 @@ export interface Trial {
 
 /** Data for presenting a trial and its witness memories. */
 export interface TrialPresentation {
+  /** How many deeds the player has done. Without any there is nothing to judge. */
+  deedCount: number;
   charges: TrialCharge[];
   verdict: TrialVerdict;
   testimony: TrialTestimony[];

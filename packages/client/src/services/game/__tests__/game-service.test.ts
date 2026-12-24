@@ -221,7 +221,7 @@ describe('GameService', () => {
   describe('loadGame', () => {
     it('should load game from save slot', async () => {
       const mockSession = createMockSession();
-      mockFetch.mockResolvedValueOnce(mockResponse(mockSession));
+      mockFetch.mockResolvedValueOnce(mockResponse({ session: mockSession }));
 
       const result = await gameService.loadGame('game-123', 'save-1');
 
@@ -235,11 +235,23 @@ describe('GameService', () => {
 
     it('should update current game ID', async () => {
       const mockSession = createMockSession();
-      mockFetch.mockResolvedValueOnce(mockResponse(mockSession));
+      mockFetch.mockResolvedValueOnce(mockResponse({ session: mockSession }));
 
       await gameService.loadGame('game-123', 'save-1');
 
       expect(gameService.getGameId()).toBe('game-123');
+    });
+  });
+
+  describe('getStory', () => {
+    it('should fetch the newest beats, or those before a given one', async () => {
+      const page = { beats: [], hasOlder: false };
+      mockFetch.mockResolvedValue(mockResponse(page));
+
+      expect(await gameService.getStory('game-123')).toEqual(page);
+      expect(mockFetch).toHaveBeenLastCalledWith('/api/game/game-123/story', expect.objectContaining({ method: 'GET' }));
+      await gameService.getStory('game-123', 'event-51');
+      expect(mockFetch).toHaveBeenLastCalledWith('/api/game/game-123/story?before=event-51', expect.anything());
     });
   });
 

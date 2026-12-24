@@ -402,6 +402,26 @@ describe('SSEService', () => {
     });
   });
 
+  describe('onOpen', () => {
+    it('should tell each time the stream opens, also after a cut', () => {
+      const handler = vi.fn();
+      const unsubscribe = sseService.onOpen(handler);
+      sseService.connect('game-123');
+      expect(handler).not.toHaveBeenCalled();
+      MockEventSource.getLastInstance()!.simulateOpen();
+      expect(handler).toHaveBeenCalledTimes(1);
+
+      MockEventSource.getLastInstance()!.simulateError();
+      vi.advanceTimersByTime(1000);
+      MockEventSource.getLastInstance()!.simulateOpen();
+      expect(handler).toHaveBeenCalledTimes(2);
+
+      unsubscribe();
+      MockEventSource.getLastInstance()!.simulateOpen();
+      expect(handler).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('error handling', () => {
     it('should catch and log handler errors without crashing', () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});

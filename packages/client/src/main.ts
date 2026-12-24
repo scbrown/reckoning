@@ -83,6 +83,7 @@ const saveBtn = document.getElementById('save-btn');
 const loadBtn = document.getElementById('load-btn');
 const exportBtn = document.getElementById('export-btn');
 const menuBtn = document.getElementById('menu-btn');
+const trialLink = document.getElementById('trial-link') as HTMLAnchorElement | null;
 
 // =============================================================================
 // UI Helpers
@@ -186,6 +187,12 @@ function mountDMView(): void {
   dmView.mount();
   void dmView.loadGame();
 
+  const { gameId, session } = stateManager.getState();
+  if (trialLink && gameId && session) {
+    trialLink.href = `/trial.html?${new URLSearchParams({ gameId, playerId: session.player.id })}`;
+    trialLink.hidden = false;
+  }
+
   // Start connection status polling
   if (connectionStatusInterval) {
     clearInterval(connectionStatusInterval);
@@ -224,6 +231,8 @@ function unmountCurrentView(): void {
     dmView.unmount();
     dmView = null;
   }
+
+  if (trialLink) trialLink.hidden = true;
 
   if (playerView) {
     playerView.unmount();
@@ -306,22 +315,10 @@ function handleGameStarted(): void {
   }
 }
 
-async function handleGameLoaded(): Promise<void> {
-  const gameId = stateManager?.getState().gameId;
-  if (gameId) {
-    // Navigate to DM view
-    router.navigateToGame(gameId, 'dm');
-
-    // Update save modal with game ID
-    saveLoadModal?.setGameId(gameId);
-
-    // Load game data
-    try {
-      await dmView?.loadGame();
-    } catch (error) {
-      console.error('[Main] Failed to load game data:', error);
-    }
-  }
+function handleGameLoaded(gameId: string): void {
+  saveLoadModal?.setGameId(gameId);
+  // The route change loads the game, unless it is open already, and mounts the DM view
+  router.navigateToGame(gameId, 'dm');
 }
 
 // =============================================================================
@@ -420,7 +417,7 @@ function initializeAppComponents(): void {
     },
     onLoad: (slot) => {
       console.log('[Main] Game loaded:', slot.name);
-      handleGameLoaded();
+      handleGameLoaded(slot.gameId);
     },
     onNewGame: async (playerName, description, companions) => {
       console.log('[Main] Starting new game for:', playerName);

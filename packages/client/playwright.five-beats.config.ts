@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// The test starts and restarts the server itself. Set E2E_BROWSER=chrome to use an installed Chrome.
+// The tests start and restart the server themselves, so they share its port and run one by one.
+// Set E2E_BROWSER=chrome to use an installed Chrome.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: 'five-beats.spec.ts',
+  testMatch: ['five-beats.spec.ts', 'reload.spec.ts'],
   workers: 1,
   timeout: 60_000,
   use: {

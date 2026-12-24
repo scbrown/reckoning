@@ -70,10 +70,18 @@ function beat(id: string, content: string): GeneratedContent {
   return { id, content, generationType: 'narration', eventType: 'narration', metadata: {} };
 }
 
+/** Saved beats number `from` to `to` */
+function told(from: number, to: number): CanonicalEvent[] {
+  return Array.from({ length: to - from + 1 }, (_, index) => ({
+    ...createMockEvent(), id: `event-${from + index}`, content: `Beat ${from + index}`,
+  }));
+}
+
 type SSEHandler = (event: unknown) => void;
 
 function createMockSSEService(): SSEService {
   const handlers: Map<string, Set<SSEHandler>> = new Map();
+  const openHandlers: Set<() => void> = new Set();
 
   return {
     connect: vi.fn(),
@@ -92,6 +100,11 @@ function createMockSSEService(): SSEService {
     }),
     off: vi.fn(),
     offAll: vi.fn(),
+    onOpen: vi.fn((handler: () => void) => {
+      openHandlers.add(handler);
+      return () => openHandlers.delete(handler);
+    }),
+    _open: () => openHandlers.forEach((handler) => handler()),
     // Helper for tests to emit events
     _emit: (eventType: string, event: unknown) => {
       const eventHandlers = handlers.get(eventType);
@@ -99,7 +112,7 @@ function createMockSSEService(): SSEService {
         eventHandlers.forEach((handler) => handler(event));
       }
     },
-  } as unknown as SSEService & { _emit: (type: string, event: unknown) => void };
+  } as unknown as SSEService & { _emit: (type: string, event: unknown) => void; _open: () => void };
 }
 
 function createMockGameService(): GameService {
@@ -120,6 +133,7 @@ function createMockGameService(): GameService {
       location: 'Test Area',
     }),
     loadGame: vi.fn().mockResolvedValue(createMockSession()),
+    getStory: vi.fn().mockResolvedValue({ beats: [], hasOlder: false }),
     getPending: vi.fn().mockResolvedValue({
       pending: null,
       editorState: createMockEditorState(),
@@ -160,13 +174,14 @@ function createMockGameService(): GameService {
 // =============================================================================
 
 describe('GameStateManager', () => {
-  let sseService: SSEService & { _emit: (type: string, event: unknown) => void };
+  let sseService: SSEService & { _emit: (type: string, event: unknown) => void; _open: () => void };
   let gameService: GameService;
   let manager: GameStateManager;
 
   beforeEach(() => {
     sseService = createMockSSEService() as SSEService & {
       _emit: (type: string, event: unknown) => void;
+      _open: () => void;
     };
     gameService = createMockGameService();
     manager = new GameStateManager(sseService, gameService);
@@ -298,27 +313,6 @@ describe('GameStateManager', () => {
       await manager.initGame('game-123');
 
       expect(sseService.connect).toHaveBeenCalledWith('game-123');
-    });
-  });
-
-  describe('loadSavedGame', () => {
-    it('should throw if no game ID is set', async () => {
-      await expect(manager.loadSavedGame('save-1')).rejects.toThrow(
-        'No game ID available'
-      );
-    });
-
-    it('should load saved game when game ID is set', async () => {
-      // First start a game
-      await manager.startNewGame('Test Player');
-
-      // Then load a save
-      await manager.loadSavedGame('save-1');
-
-      expect(gameService.loadGame).toHaveBeenCalledWith('game-123', 'save-1');
-
-      const state = manager.getState();
-      expect(state.narrativeHistory).toEqual([]);
     });
   });
 
@@ -589,6 +583,135 @@ describe('GameStateManager', () => {
         eventType: 'party_dialogue',
         metadata: { speaker: 'Mira' },
       });
+    });
+  });
+
+  describe('coming back to a game', () => {
+    const contents = (): string[] => manager.getState().narrativeHistory.map(({ content }) => content);
+    const beats = (from: number, to: number): string[] => told(from, to).map(({ content }) => content);
+    const saved = (from: number, to: number, hasOlder = false): void => {
+      vi.mocked(gameService.getStory).mockResolvedValue({ beats: told(from, to), hasOlder });
+    };
+    const waiting = (pending: GeneratedContent | null, status: DMEditorState['status'] = 'editing'): void => {
+      const editorState: DMEditorState = {
+        pending: pending?.content ?? null, editedContent: null, status: pending ? 'editing' : status,
+      };
+      vi.mocked(gameService.getPending).mockResolvedValue({ pending, editorState });
+      vi.mocked(gameService.getSession).mockResolvedValue({ session: createMockSession(), editorState });
+    };
+    const streamComesBack = async (): Promise<void> => {
+      sseService._open();
+      await vi.waitFor(() => expect(gameService.getStory).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+
+    it('should show the saved story after a reload', async () => {
+      saved(1, 3);
+      await manager.initGame('game-123');
+      expect(contents()).toEqual(beats(1, 3));
+      expect(manager.getState().hasOlderBeats).toBe(false);
+    });
+
+    it('should show what was missed while the stream was cut, and nothing twice', async () => {
+      saved(1, 3);
+      await manager.initGame('game-123');
+      saved(1, 5);
+      await streamComesBack();
+      expect(contents()).toEqual(beats(1, 5));
+      await streamComesBack();
+      expect(contents()).toEqual(beats(1, 5));
+    });
+
+    it('should not show a beat twice when its answer comes after the stream is back', async () => {
+      saved(1, 1);
+      await manager.initGame('game-123');
+      saved(1, 2);
+      vi.mocked(gameService.submit).mockImplementation(async () => {
+        await streamComesBack();
+        return { event: told(2, 2)[0]!, session: createMockSession() };
+      });
+      await manager.submitContent({ type: 'ACCEPT' });
+      expect(contents()).toEqual(beats(1, 2));
+    });
+
+    it('should keep a beat that is accepted while the story is on its way', async () => {
+      saved(1, 1);
+      await manager.initGame('game-123');
+      let answer!: (page: { beats: CanonicalEvent[]; hasOlder: boolean }) => void;
+      vi.mocked(gameService.getStory).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      sseService._open();
+      manager.addToNarrativeHistory(told(2, 2)[0]!);
+      answer({ beats: told(1, 1), hasOlder: false });
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(contents()).toEqual(beats(1, 2));
+    });
+
+    it('should replace a beat that was accepted elsewhere while the stream was cut', async () => {
+      waiting(beat('old', 'Rain falls.'));
+      await manager.initGame('game-123');
+      waiting(beat('new', 'The sun comes out.'));
+      await streamComesBack();
+      expect(manager.getState().pendingContent?.id).toBe('new');
+      expect(manager.getState().editorState?.pending).toBe('The sun comes out.');
+    });
+
+    it('should leave the waiting beat alone when it is still the same', async () => {
+      waiting(beat('old', 'Rain falls.'));
+      await manager.initGame('game-123');
+      const before = manager.getState().editorState;
+      waiting(beat('old', 'Rain falls.'));
+      await streamComesBack();
+      expect(manager.getState().editorState).toEqual(before);
+    });
+
+    it('should wait for the next beat when the old one was accepted elsewhere', async () => {
+      waiting(beat('old', 'Rain falls.'));
+      await manager.initGame('game-123');
+      waiting(null, 'generating');
+      await streamComesBack();
+      expect(manager.getState().pendingContent).toBeNull();
+      expect(manager.getState().editorState?.status).toBe('generating');
+      expect(manager.getState().isLoading).toBe(true);
+    });
+
+    it('should not let a slow answer undo a beat that arrived meanwhile', async () => {
+      await manager.initGame('game-123');
+      waiting(beat('old', 'Rain falls.'));
+      sseService._open();
+      sseService._emit('generation_complete', { generationId: 'new', content: 'The sun comes out.' });
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(manager.getState().pendingContent?.id).toBe('new');
+    });
+
+    it('should put older beats before the newest ones, on demand and once', async () => {
+      saved(51, 100, true);
+      await manager.initGame('game-123');
+      expect(manager.getState().hasOlderBeats).toBe(true);
+      saved(1, 50);
+      await Promise.all([manager.loadOlderBeats(), manager.loadOlderBeats()]);
+      expect(gameService.getStory).toHaveBeenLastCalledWith('game-123', 'event-51');
+      expect(contents()).toEqual(beats(1, 100));
+      expect(manager.getState().hasOlderBeats).toBe(false);
+    });
+
+    it('should keep the older beats that are shown when the stream comes back', async () => {
+      saved(51, 100, true);
+      await manager.initGame('game-123');
+      saved(1, 50);
+      await manager.loadOlderBeats();
+      saved(52, 101, true);
+      await streamComesBack();
+      expect(contents()).toEqual(beats(1, 101));
+      expect(manager.getState().hasOlderBeats).toBe(false);
+    });
+
+    it('should leave no gap when more was missed than is sent at once', async () => {
+      saved(1, 3);
+      await manager.initGame('game-123');
+      saved(51, 100, true);
+      await streamComesBack();
+      expect(contents()).toEqual(beats(51, 100));
+      expect(manager.getState().hasOlderBeats).toBe(true);
     });
   });
 

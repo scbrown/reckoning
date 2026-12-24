@@ -9,6 +9,7 @@ import type {
   EventType,
   PlaybackMode,
   CanonicalEvent,
+  DMEditorState,
   GeneratedContent,
 } from '@reckoning/shared';
 import type { SSEService } from '../services/sse/index.js';
@@ -16,9 +17,9 @@ import type { GameService, NewCompanion } from '../services/game/index.js';
 import type {
   ClientGameState,
   StateListener,
-  NarrativeEntry,
 } from './types.js';
 import { createInitialState } from './types.js';
+import { catchUpStory, toEntry } from './story.js';
 
 /**
  * Manages client-side game state synchronized with SSE events
@@ -31,6 +32,9 @@ export class GameStateManager {
   private unsubscribers: (() => void)[] = [];
   /** Counts changes of the waiting beat, so that a late answer cannot undo a newer one */
   private pendingVersion = 0;
+  /** Counts the times the story was asked for anew: only the last answer is used */
+  private catchUps = 0;
+  private isLoadingOlder = false;
 
   constructor(sseService: SSEService, gameService: GameService) {
     this.sseService = sseService;
@@ -73,15 +77,12 @@ export class GameStateManager {
     this.updateState({ isLoading: true, error: null });
 
     try {
-      // Fetch game session and editor state
-      const { session, editorState } =
-        await this.gameService.getSession(gameId);
-
-      // Fetch pending content
-      const { pending } = await this.gameService.getPending(gameId);
-
-      // Fetch status
-      const { system, observation } = await this.gameService.getStatus(gameId);
+      const [{ session, editorState }, { pending }, { system, observation }, story] = await Promise.all([
+        this.gameService.getSession(gameId),
+        this.gameService.getPending(gameId),
+        this.gameService.getStatus(gameId),
+        this.gameService.getStory(gameId),
+      ]);
 
       // Connect to SSE stream
       this.setupSSEHandlers();
@@ -94,6 +95,8 @@ export class GameStateManager {
         pendingContent: pending,
         systemStatus: system,
         observation,
+        narrativeHistory: story.beats.map(toEntry),
+        hasOlderBeats: story.hasOlder,
         connected: true,
         isLoading: editorState.status === 'generating',
       });
@@ -140,6 +143,7 @@ export class GameStateManager {
         connected: true,
         isLoading: false,
         narrativeHistory: [],
+        hasOlderBeats: false,
         ...(pending ? {} : { error: 'The storyteller sent no opening scene. Use Regenerate to ask again, or Inject to write your own.' }),
       });
     } catch (error) {
@@ -153,46 +157,6 @@ export class GameStateManager {
   }
 
   /**
-   * Load a game from a save slot
-   * @param slotId - The save slot ID to load
-   */
-  async loadSavedGame(slotId: string): Promise<void> {
-    const currentGameId = this.state.gameId;
-    if (!currentGameId) {
-      throw new Error('No game ID available');
-    }
-
-    this.updateState({ isLoading: true, error: null });
-
-    try {
-      const session = await this.gameService.loadGame(currentGameId, slotId);
-      const gameId = session.state.id;
-
-      // Reconnect to SSE stream with new game
-      this.cleanupSSEHandlers();
-      this.setupSSEHandlers();
-      this.sseService.connect(gameId);
-
-      this.updateState({
-        gameId,
-        session,
-        editorState: { pending: null, editedContent: null, status: 'idle' },
-        pendingContent: null,
-        connected: true,
-        isLoading: false,
-        narrativeHistory: [],
-      });
-    } catch (error) {
-      this.updateState({
-        isLoading: false,
-        error:
-          error instanceof Error ? error.message : 'Failed to load saved game',
-      });
-      throw error;
-    }
-  }
-
-  /**
    * Clear the current game and disconnect
    */
   clearGame(): void {
@@ -200,6 +164,31 @@ export class GameStateManager {
     this.sseService.disconnect();
     this.state = createInitialState();
     this.notifyListeners();
+  }
+
+  /**
+   * Put the beats told before the oldest one shown in front of it
+   */
+  async loadOlderBeats(): Promise<void> {
+    const { gameId, narrativeHistory: [oldest], hasOlderBeats } = this.state;
+    if (!gameId || !oldest || !hasOlderBeats || this.isLoadingOlder) return;
+
+    this.isLoadingOlder = true;
+    try {
+      const { beats, hasOlder } = await this.gameService.getStory(gameId, oldest.id);
+      if (this.state.gameId === gameId && this.state.narrativeHistory[0]?.id === oldest.id) {
+        this.updateState({
+          narrativeHistory: [...beats.map(toEntry), ...this.state.narrativeHistory],
+          hasOlderBeats: hasOlder,
+        });
+      }
+    } catch (error) {
+      this.updateState({
+        error: error instanceof Error ? error.message : 'Failed to get the earlier beats',
+      });
+    } finally {
+      this.isLoadingOlder = false;
+    }
   }
 
   // ===========================================================================
@@ -437,6 +426,9 @@ export class GameStateManager {
     // Clean up any existing handlers first
     this.cleanupSSEHandlers();
 
+    // Whatever happened before the stream opened was not heard here.
+    this.unsubscribers.push(this.sseService.onOpen(() => void this.catchUp()));
+
     // generation_started
     this.unsubscribers.push(
       this.sseService.on('generation_started', () => {
@@ -615,6 +607,54 @@ export class GameStateManager {
   }
 
   /**
+   * Show the game as the server has it now, after the event stream was not connected
+   */
+  private async catchUp(): Promise<void> {
+    const { gameId, narrativeHistory: asked } = this.state;
+    if (!gameId) return;
+    const turn = ++this.catchUps;
+    const version = this.pendingVersion;
+    try {
+      const [{ session, editorState }, { pending }, story] = await Promise.all([
+        this.gameService.getSession(gameId),
+        this.gameService.getPending(gameId),
+        this.gameService.getStory(gameId),
+      ]);
+      if (this.state.gameId !== gameId || turn !== this.catchUps) return;
+
+      const { entries, hasOlder } = catchUpStory(
+        asked,
+        { entries: this.state.narrativeHistory, hasOlder: this.state.hasOlderBeats },
+        { entries: story.beats.map(toEntry), hasOlder: story.hasOlder }
+      );
+      this.updateState({
+        session,
+        narrativeHistory: entries,
+        hasOlderBeats: hasOlder,
+        ...(this.pendingVersion === version ? this.replaceBeat(pending, editorState) : {}),
+      });
+    } catch (error) {
+      // The stream is open, so the game goes on. The next opening tries again.
+      console.error('[State] Failed to catch up with the game:', error);
+    }
+  }
+
+  /**
+   * Offer the beat that waits on the server, unless it is the one already offered
+   */
+  private replaceBeat(
+    pending: GeneratedContent | null,
+    { status }: DMEditorState
+  ): Partial<ClientGameState> {
+    const shown = this.state.pendingContent;
+    if (shown?.id === pending?.id && shown?.content === pending?.content) return {};
+    const offer = this.offer(pending);
+    return !pending && status === 'generating'
+      ? { ...offer, editorState: { pending: null, editedContent: null, status }, isLoading: true }
+      : { ...offer, isLoading: false };
+  }
+
+  /**
    * Update state with partial changes
    */
   private updateState(partial: Partial<ClientGameState>): void {
@@ -641,19 +681,12 @@ export class GameStateManager {
   // ===========================================================================
 
   /**
-   * Add a canonical event to the narrative history
+   * Add a canonical event to the narrative history, unless it is already there
    */
   addToNarrativeHistory(event: CanonicalEvent): void {
-    const entry: NarrativeEntry = {
-      id: event.id,
-      type: event.eventType,
-      content: event.content,
-      timestamp: new Date(event.timestamp),
-      ...(event.speaker ? { speaker: event.speaker } : {}),
-    };
-
+    if (this.state.narrativeHistory.some(({ id }) => id === event.id)) return;
     this.updateState({
-      narrativeHistory: [...this.state.narrativeHistory, entry],
+      narrativeHistory: [...this.state.narrativeHistory, toEntry(event)],
     });
   }
 

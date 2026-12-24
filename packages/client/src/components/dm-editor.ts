@@ -75,6 +75,7 @@ export class DMEditor {
     if (this.textarea) {
       this.textarea.addEventListener('input', () => {
         this.isEditing = true;
+        this.keepDraft();
       });
     }
 
@@ -82,7 +83,12 @@ export class DMEditor {
     this.unsubscribe = this.state.subscribe((state) => this.update(state));
 
     // Initial update
+    const draft = this.readDraft();
     this.update(this.state.getState());
+    if (this.textarea && draft && draft.beat === this.offeredId) {
+      this.textarea.value = draft.text;
+      this.isEditing = true;
+    }
   }
 
   /**
@@ -117,8 +123,9 @@ export class DMEditor {
 
     // A new beat replaces what was typed about the old one
     const offeredId = state.pendingContent?.id ?? null;
-    if (offeredId && offeredId !== this.offeredId) {
+    if (this.isEditing && offeredId && offeredId !== this.offeredId) {
       this.isEditing = false;
+      this.forgetDraft();
     }
     this.offeredId = offeredId;
 
@@ -192,6 +199,7 @@ export class DMEditor {
    */
   resetEditingState(): void {
     this.isEditing = false;
+    this.forgetDraft();
     // The next beat may have arrived while the DM's own text was protected.
     this.update(this.state.getState());
     this.originalContent = this.textarea?.value ?? '';
@@ -211,6 +219,37 @@ export class DMEditor {
   // ===========================================================================
   // Private Methods
   // ===========================================================================
+
+  // What the DM types is kept in this browser tab, so that it outlives a reload and a visit
+  // to the trial. A browser may refuse to keep anything; then it is lost, as the text only.
+
+  private draftKey(): string {
+    return `reckoning-draft-${this.state.getState().gameId}`;
+  }
+
+  private keepDraft(): void {
+    try {
+      sessionStorage.setItem(this.draftKey(), JSON.stringify({ beat: this.offeredId, text: this.getContent() }));
+    } catch (error) {
+      console.warn('[DMEditor] Could not keep the draft:', error);
+    }
+  }
+
+  private readDraft(): { beat: string | null; text: string } | null {
+    try {
+      return JSON.parse(sessionStorage.getItem(this.draftKey()) ?? 'null');
+    } catch {
+      return null;
+    }
+  }
+
+  private forgetDraft(): void {
+    try {
+      sessionStorage.removeItem(this.draftKey());
+    } catch {
+      // Then none was kept either.
+    }
+  }
 
   private formatStatus(status: string): string {
     switch (status) {

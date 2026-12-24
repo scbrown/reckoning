@@ -7,7 +7,7 @@
  */
 
 import type { GameStateManager } from '../state/index.js';
-import type { NarrativeEntry } from '../state/types.js';
+import type { ClientGameState, NarrativeEntry } from '../state/types.js';
 import { NarrationDisplay } from '../components/shared/index.js';
 
 /**
@@ -90,11 +90,14 @@ export class PartyViewPreview {
   // ===========================================================================
 
   private setupStateSubscription(): void {
-    this.unsubscribe = this.stateManager.subscribe((state) => {
+    const show = (state: Readonly<ClientGameState>): void => {
       // Filter narrative history to remove DM notes
       const filteredHistory = this.filterForPartyView(state.narrativeHistory);
       this.narrationDisplay?.update(filteredHistory);
-    });
+    };
+    this.unsubscribe = this.stateManager.subscribe(show);
+    // The story was loaded before this preview existed.
+    show(this.stateManager.getState());
   }
 
   /**

@@ -21,6 +21,7 @@ export { DEFAULT_SSE_CONFIG };
 export class SSEService {
   private eventSource: EventSource | null = null;
   private handlers: Map<string, Set<Function>> = new Map();
+  private openHandlers: Set<() => void> = new Set();
   private reconnectAttempts = 0;
   private reconnectTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private config: Required<SSEServiceConfig>;
@@ -56,6 +57,7 @@ export class SSEService {
       console.log('[SSE] Connected');
       this.reconnectAttempts = 0;
       this.setConnectionState('connected');
+      this.openHandlers.forEach((handler) => handler());
     };
 
     this.eventSource.onerror = (error) => {
@@ -154,6 +156,18 @@ export class SSEService {
     // Return unsubscribe function
     return () => {
       this.off(eventType, handler);
+    };
+  }
+
+  /**
+   * Hear each time the stream opens: at first, and when it comes back after a cut
+   * @param handler - The handler function
+   * @returns Unsubscribe function
+   */
+  onOpen(handler: () => void): () => void {
+    this.openHandlers.add(handler);
+    return () => {
+      this.openHandlers.delete(handler);
     };
   }
 
