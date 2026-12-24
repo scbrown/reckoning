@@ -162,6 +162,33 @@ describe('a played game', () => {
       expect(beat!.witnesses.length).toBeGreaterThan(0);
     });
 
+    it.each([
+      ['Mira killed the bandit.', 'Mira'],
+      ['You killed the bandit while Mira watched.', 'the player'],
+    ])('blames the right person when the DM writes "%s"', async (content, who) => {
+      engine = engineWith(storyteller(mercy));
+      const game = await engine.startGame('Aldric', undefined, [{ name: 'Mira' }]);
+      const { id: miraId } = db.prepare("SELECT id FROM characters WHERE name = 'Mira'").get() as { id: string };
+      await engine.generateNext(game.id);
+      await engine.submit(game.id, { type: 'EDIT', content });
+
+      const [beat] = savedBeats(game.id);
+      expect(beat).toMatchObject(who === 'Mira'
+        ? { actorType: 'character', actorId: miraId }
+        : { actorType: 'player', actorId: game.playerId });
+      expect(beat!.witnesses).toContain(who === 'Mira' ? game.playerId : miraId);
+      expect(beat!.witnesses).not.toContain(who === 'Mira' ? miraId : game.playerId);
+    });
+
+    it('credits the player when "you" act on a companion', async () => {
+      engine = engineWith(storyteller({ eventType: 'party_action', content: 'You helped Mira to her feet.' }));
+      const game = await engine.startGame('Aldric', undefined, [{ name: 'Mira' }]);
+      await engine.generateNext(game.id);
+      await engine.submit(game.id, { type: 'ACCEPT' });
+
+      expect(savedBeats(game.id)[0]).toMatchObject({ action: 'help', actorType: 'player', actorId: game.playerId });
+    });
+
     it('keeps the offered deed when the DM only rewords it', async () => {
       engine = engineWith(storyteller(mercy));
       const game = await engine.startGame('Aldric');

@@ -42,6 +42,7 @@ import {
   EmergenceObserver,
   EmergenceNotificationService,
   EventBuilder,
+  type ActorRef,
   type AIStructuredMetadata,
   type BuildFromGenerationParams,
 } from '../events/index.js';
@@ -659,7 +660,15 @@ export class GameEngine {
     const action = this.eventBuilder.inferAction(content) ?? was.action;
     const metadata: AIStructuredMetadata = {};
     if (action) metadata.action = action;
-    if (was.actorType && was.actorId) metadata.actor = { type: was.actorType, id: was.actorId };
+    const present = this.whoIsPresent(game);
+    // The storyteller knows best who acts, unless the DM's words name someone else.
+    const actsIn = (words: string): ActorRef | undefined =>
+      this.eventBuilder.whoActs(words, eventType, present.partyMembers);
+    const written = actsIn(content);
+    const sameActor = !speaker && (!written || written.id === (offered && actsIn(offered.content))?.id);
+    if (sameActor && was.actorType && was.actorId) {
+      metadata.actor = { type: was.actorType, id: was.actorId };
+    }
     if (was.targetType && was.targetId) metadata.targets = [{ type: was.targetType, id: was.targetId }];
     // Nobody saw the offered beat, so nobody saw the reworded one.
     if (was.witnesses?.length === 0) metadata.witnesses = [];
@@ -671,9 +680,9 @@ export class GameEngine {
       content,
       metadata,
       playerId: game.playerId,
-      ...this.whoIsPresent(game),
+      ...present,
     };
-    const by = speaker ?? was.speaker;
+    const by = speaker ?? (sameActor ? was.speaker : undefined);
     if (by) params.speaker = by;
 
     const { witnesses, tags, ...built } = this.eventBuilder.buildFromGeneration(params);

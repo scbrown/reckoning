@@ -118,16 +118,17 @@ export class EventBuilder {
       eventType,
       content,
       metadata,
+      speaker,
       npcsPresent = [],
       partyMembers = [],
       playerId = 'player',
     } = params;
-    const speaker = params.speaker ?? this.firstNamed(content, eventType, partyMembers);
     const resolve = <T extends ActorRef | TargetRef>(ref: T): T =>
       this.resolveRef(ref, playerId, npcsPresent, partyMembers);
 
     // Determine actor (priority: metadata > inference)
     const namedActor = metadata?.actor
+      ?? (speaker ? undefined : this.whoActs(content, eventType, partyMembers))
       ?? this.determineActor(generationType, eventType, speaker, partyMembers);
     const actor = namedActor && resolve(namedActor);
 
@@ -186,19 +187,26 @@ export class EventBuilder {
   }
 
   /**
-   * The party member a party event names first is the one acting in it.
+   * Who acts in a party event, going by whoever its words mention first:
+   * "you" are the player, anyone else is called by name.
    */
-  private firstNamed(
+  whoActs(
     content: string,
     eventType: EventType,
     partyMembers: Array<{ id: string; name: string }>
-  ): string | undefined {
+  ): ActorRef | undefined {
     if (eventType !== 'party_action' && eventType !== 'party_dialogue') return undefined;
-    const contentLower = content.toLowerCase();
-    return partyMembers
-      .map(member => ({ name: member.name, at: contentLower.indexOf(member.name.toLowerCase()) }))
-      .filter(member => member.at >= 0)
-      .sort((a, b) => a.at - b.at)[0]?.name;
+    const words = ` ${content.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+    const mentioned = (name: string): number =>
+      words.indexOf(` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `);
+    const candidates: Array<{ actor: ActorRef; at: number }> = [
+      { actor: { type: 'player', id: 'player' }, at: mentioned('you') },
+      ...partyMembers.map(member => ({
+        actor: { type: 'character' as const, id: member.id },
+        at: mentioned(member.name),
+      })),
+    ];
+    return candidates.filter(({ at }) => at >= 0).sort((x, y) => x.at - y.at)[0]?.actor;
   }
 
   /**

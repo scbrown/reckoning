@@ -166,6 +166,11 @@ test.describe('DM Screen - Editor Status', () => {
   });
 
   test('status shows "Idle" when no generation is pending', async ({ mockedPage }) => {
+    // A new game has its opening scene waiting, unless the storyteller failed to write one
+    await mockedPage.route('**/api/game/*/pending', route => route.fulfill({
+      json: { pending: null, editorState: { pending: null, editedContent: null, status: 'idle' } },
+    }));
+    await mockSSEEvents(mockedPage, []);
     await mockedPage.goto('/');
     await completeNewGameWizard(mockedPage);
 
