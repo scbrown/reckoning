@@ -83,6 +83,7 @@ describe('GameEngine Integration', () => {
       const game = await engine.startGame('Test Player');
       expect(game.id).toBeDefined();
       expect(game.turn).toBe(0);
+      await engine.setPlaybackMode(game.id, 'paused');
 
       // 2. Generate content
       await engine.generateNext(game.id);

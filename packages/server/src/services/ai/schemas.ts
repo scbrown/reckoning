@@ -7,11 +7,22 @@
  */
 
 import { z } from 'zod';
+import { ALL_ACTIONS } from '@reckoning/shared/game';
 import type { OutputSchema } from './types.js';
 
 // =============================================================================
 // Claude CLI Output Schemas (JSON Schema format)
 // =============================================================================
+
+/** A reference to someone or something in the game */
+function entityRef(types: string[]): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties: { type: { type: 'string', enum: types }, id: { type: 'string' } },
+    required: ['type', 'id'],
+    additionalProperties: false,
+  };
+}
 
 /**
  * Schema for generated game content
@@ -21,6 +32,7 @@ import type { OutputSchema } from './types.js';
  * - content: The narrative text
  * - speaker: Character name if dialogue, null otherwise
  * - suggestedActions: Optional follow-up options
+ * - metadata: Who acted, what they did, to whom, and who saw it
  * - evolutions: Optional evolution suggestions for entity traits/relationships
  */
 export const GAME_CONTENT_SCHEMA: OutputSchema = {
@@ -55,6 +67,22 @@ export const GAME_CONTENT_SCHEMA: OutputSchema = {
         type: 'array',
         items: { type: 'string' },
         description: 'Optional list of follow-up actions or prompts for the DM',
+      },
+      metadata: {
+        type: 'object',
+        description: 'Who did what, to whom, and who saw it',
+        properties: {
+          action: { type: 'string', enum: [...ALL_ACTIONS], description: 'What was done' },
+          actor: entityRef(['player', 'character', 'npc', 'system']),
+          targets: { type: 'array', items: entityRef(['player', 'character', 'npc', 'area', 'object']) },
+          witnesses: {
+            type: 'array',
+            description: 'Everyone who saw it. Empty when nobody did.',
+            items: entityRef(['player', 'character', 'npc']),
+          },
+          tags: { type: 'array', items: { type: 'string' } },
+        },
+        additionalProperties: false,
       },
       evolutions: {
         type: 'array',

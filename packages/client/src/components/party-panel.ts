@@ -23,7 +23,7 @@ export interface PartyPanelConfig {
 export type PixelArtFetcher = (character: Character) => Promise<PixelArt | null>;
 
 /**
- * Mock party members for initial development (used when no real party data exists)
+ * Sample party, shown only when the panel is used without a game
  */
 const MOCK_PARTY_MEMBERS: Character[] = [
   {
@@ -120,12 +120,7 @@ export class PartyPanel {
       newMembers.push(state.session.player);
     }
 
-    // Add mock party members for now (until full party system is implemented)
-    // This ensures the panel always shows some content for visual testing
-    if (newMembers.length > 0) {
-      // Only add mock members if we have a real player
-      newMembers.push(...MOCK_PARTY_MEMBERS);
-    }
+    newMembers.push(...(state.session?.companions ?? []));
 
     // Only re-render if members changed
     if (this.membersChanged(newMembers)) {

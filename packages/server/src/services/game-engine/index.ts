@@ -30,10 +30,21 @@ import {
   SceneRepository,
   SceneAvailabilityRepository,
   SceneConnectionRepository,
+  AreaRepository,
+  CharacterRepository,
+  PARTY_LIMITS,
+  EventRepository,
+  type CreateCharacterInput,
 } from '../../db/repositories/index.js';
 import type { Scene } from '../../db/repositories/scene-repository.js';
 import { EvolutionService } from '../evolution/index.js';
-import { EmergenceObserver, EmergenceNotificationService } from '../events/index.js';
+import {
+  EmergenceObserver,
+  EmergenceNotificationService,
+  EventBuilder,
+  type AIStructuredMetadata,
+  type BuildFromGenerationParams,
+} from '../events/index.js';
 import { SceneManager, type SceneEvent } from '../scene/index.js';
 import { ScenarioGenerator } from '../chronicle/scenario-generator.js';
 import { ContentPipeline } from './content-pipeline.js';
@@ -61,6 +72,19 @@ export interface GenerateNextOptions {
   /** Optional DM guidance */
   dmGuidance?: string;
 }
+
+/**
+ * Someone who joins the player's party when the game starts
+ */
+export type NewPartyMember = Pick<CreateCharacterInput, 'name' | 'description' | 'class'>;
+
+/**
+ * The part of a saved beat that says who did what and who saw it
+ */
+type Deed = Pick<
+  CanonicalEvent,
+  'speaker' | 'action' | 'actorType' | 'actorId' | 'targetType' | 'targetId' | 'witnesses' | 'tags'
+>;
 
 /**
  * Dependencies for creating a GameEngine
@@ -96,6 +120,10 @@ export class GameEngine {
   private broadcaster: BroadcastManager;
   private gameRepo: GameRepository;
   private partyRepo: PartyRepository;
+  private areaRepo: AreaRepository;
+  private characterRepo: CharacterRepository;
+  private eventRepo: EventRepository;
+  private eventBuilder = new EventBuilder();
   private sceneManager: SceneManager | null = null;
 
   constructor(deps: GameEngineDeps) {
@@ -104,6 +132,9 @@ export class GameEngine {
     this.broadcaster = broadcaster;
     this.gameRepo = new GameRepository(db);
     this.partyRepo = new PartyRepository(db);
+    this.areaRepo = new AreaRepository(db);
+    this.characterRepo = new CharacterRepository(db);
+    this.eventRepo = new EventRepository(db);
 
     // Create shared repositories
     const relationshipRepo = new RelationshipRepository(db);
@@ -133,7 +164,11 @@ export class GameEngine {
     });
 
     // Initialize components
-    this.pipeline = new ContentPipeline(contextBuilder, aiProvider);
+    this.pipeline = new ContentPipeline({
+      contextBuilder,
+      aiProvider,
+      eventBuilder: this.eventBuilder,
+    });
     this.eventLoop = new EventLoop();
     this.stateManager = new StateManager(db, broadcaster, {
       emergenceService,
@@ -223,9 +258,14 @@ export class GameEngine {
    *
    * @param playerName - Name of the player
    * @param playerDescription - Optional description of the player character
+   * @param companions - Up to four others who travel with the player
    * @returns The initial game state
    */
-  async startGame(playerName: string, playerDescription?: string): Promise<GameState> {
+  async startGame(
+    playerName: string,
+    playerDescription?: string,
+    companions: NewPartyMember[] = []
+  ): Promise<GameState> {
     // Create player first
     const playerId = randomUUID();
 
@@ -241,6 +281,7 @@ export class GameEngine {
     // Create party and add player character
     const party = this.partyRepo.create(game.id);
     this.partyRepo.addCharacter(party.id, {
+      id: playerId,
       name: playerName,
       description: playerDescription || 'The adventurer',
       class: 'Adventurer',
@@ -248,8 +289,12 @@ export class GameEngine {
       stats: { health: 100, maxHealth: 100 },
     });
 
-    // Set initial playback mode
-    this.eventLoop.setMode(game.id, 'paused');
+    companions.forEach((companion, index) => {
+      const role = index < PARTY_LIMITS.member ? 'member' : 'companion';
+      this.partyRepo.addCharacter(party.id, { ...companion, role });
+    });
+
+    this.restorePlaybackMode(game.id);
 
     return game;
   }
@@ -277,13 +322,19 @@ export class GameEngine {
       return null;
     }
 
-    // Restore playback mode from DB
+    this.restorePlaybackMode(gameId);
+
+    return game;
+  }
+
+  /**
+   * The saved mode is the one the DM sees, so play always follows it.
+   */
+  private restorePlaybackMode(gameId: string): void {
     const mode = this.gameRepo.getPlaybackMode(gameId);
     if (mode) {
       this.eventLoop.setMode(gameId, mode);
     }
-
-    return game;
   }
 
   // ===========================================================================
@@ -301,7 +352,9 @@ export class GameEngine {
     gameId: string,
     options?: GenerateNextOptions
   ): Promise<void> {
-    const type = options?.type ?? 'narration';
+    // A game opens on a description of the place. After that, the party acts in it.
+    const type = options?.type
+      ?? (this.eventRepo.countByGame(gameId) === 0 ? 'narration' : 'dm_continuation');
 
     // Broadcast generation started
     this.broadcaster.broadcast(gameId, {
@@ -342,13 +395,6 @@ export class GameEngine {
     // Store pending content
     pendingContentStore.set(gameId, result.value);
 
-    // Update editor state with pending content
-    this.stateManager.updateEditorState(gameId, {
-      pending: result.value.content,
-      editedContent: null,
-      status: 'editing',
-    });
-
     // Broadcast generation complete with eventType and metadata
     this.broadcaster.broadcast(gameId, {
       type: 'generation_complete',
@@ -356,6 +402,13 @@ export class GameEngine {
       content: result.value.content,
       eventType: result.value.eventType,
       metadata: result.value.metadata,
+    });
+
+    // Update editor state with pending content
+    this.stateManager.updateEditorState(gameId, {
+      pending: result.value.content,
+      editedContent: null,
+      status: 'editing',
     });
   }
 
@@ -412,19 +465,21 @@ export class GameEngine {
    * @param gameId - ID of the game
    * @param content - The content to inject
    * @param eventType - Type of event to create
+   * @param speaker - Who speaks or acts in it
    * @returns The created canonical event
    */
   async inject(
     gameId: string,
     content: string,
-    eventType: EventType
+    eventType: EventType,
+    speaker?: string
   ): Promise<CanonicalEvent> {
     const game = this.gameRepo.findById(gameId);
     if (!game) {
       throw new Error(`Game not found: ${gameId}`);
     }
 
-    return this.handleInject(gameId, game, content, eventType);
+    return this.handleInject(gameId, game, content, eventType, speaker);
   }
 
   // ===========================================================================
@@ -583,6 +638,82 @@ export class GameEngine {
   // ===========================================================================
 
   /**
+   * Work out who did what, and who saw it, in the beat that is being saved.
+   *
+   * The storyteller already said so for the beat it offered. When the DM
+   * changed the words, or wrote the beat, the words are read again.
+   */
+  private describeDeed(
+    game: GameState,
+    content: string,
+    eventType: EventType,
+    offered?: GeneratedContent,
+    speaker?: string
+  ): Deed {
+    if (offered && offered.content === content) {
+      const { suggestedActions: _, sceneBoundarySuggestion: __, ...deed } = offered.metadata;
+      return { witnesses: [], ...deed };
+    }
+
+    const was = offered?.metadata ?? {};
+    const action = this.eventBuilder.inferAction(content) ?? was.action;
+    const metadata: AIStructuredMetadata = {};
+    if (action) metadata.action = action;
+    if (was.actorType && was.actorId) metadata.actor = { type: was.actorType, id: was.actorId };
+    if (was.targetType && was.targetId) metadata.targets = [{ type: was.targetType, id: was.targetId }];
+    // Nobody saw the offered beat, so nobody saw the reworded one.
+    if (was.witnesses?.length === 0) metadata.witnesses = [];
+    if (was.tags && action === was.action) metadata.tags = was.tags;
+
+    const params: BuildFromGenerationParams = {
+      generationType: offered?.generationType ?? 'dm_continuation',
+      eventType,
+      content,
+      metadata,
+      playerId: game.playerId,
+      ...this.whoIsPresent(game),
+    };
+    const by = speaker ?? was.speaker;
+    if (by) params.speaker = by;
+
+    const { witnesses, tags, ...built } = this.eventBuilder.buildFromGeneration(params);
+    const deed: Deed = { witnesses, tags };
+    if (by) deed.speaker = by;
+    if (built.action) deed.action = built.action;
+    if (built.actorType) deed.actorType = built.actorType;
+    if (built.actorId) deed.actorId = built.actorId;
+    if (built.targetType) deed.targetType = built.targetType;
+    if (built.targetId) deed.targetId = built.targetId;
+    return deed;
+  }
+
+  /**
+   * The people at the place where the game is now
+   */
+  private whoIsPresent(
+    game: GameState
+  ): Required<Pick<BuildFromGenerationParams, 'npcsPresent' | 'partyMembers'>> {
+    const party = this.partyRepo.findByGameId(game.id)
+      .flatMap(({ id }) => this.characterRepo.findByParty(id));
+    return {
+      npcsPresent: this.areaRepo.getNPCsInArea(game.currentAreaId)
+        .map(({ id, name }) => ({ id, name })),
+      partyMembers: party.map(({ id, name, role }) => ({
+        id: role === 'player' ? game.playerId : id,
+        name,
+      })),
+    };
+  }
+
+  /**
+   * Continue the way the DM chose, once a beat is part of the story
+   */
+  private async advance(gameId: string): Promise<void> {
+    this.restorePlaybackMode(gameId);
+    await this.eventLoop.onSubmit(gameId);
+  }
+
+  /**
    * Handle ACCEPT action
    */
   private async handleAccept(
@@ -607,7 +738,7 @@ export class GameEngine {
       eventType,
       content,
       locationId: game.currentAreaId,
-      witnesses: [],
+      ...this.describeDeed(game, content, eventType, pending),
     });
 
     // Clear pending content and editor state
@@ -615,7 +746,7 @@ export class GameEngine {
     this.stateManager.clearEditorState(gameId);
 
     // Trigger auto-advance if in auto mode
-    await this.eventLoop.onSubmit(gameId);
+    await this.advance(gameId);
 
     return event;
   }
@@ -638,7 +769,7 @@ export class GameEngine {
       eventType,
       content,
       locationId: game.currentAreaId,
-      witnesses: [],
+      ...this.describeDeed(game, content, eventType, pending),
     };
 
     // Add original content if we have it
@@ -654,7 +785,7 @@ export class GameEngine {
     this.stateManager.clearEditorState(gameId);
 
     // Trigger auto-advance if in auto mode
-    await this.eventLoop.onSubmit(gameId);
+    await this.advance(gameId);
 
     return event;
   }
@@ -684,7 +815,8 @@ export class GameEngine {
     gameId: string,
     game: GameState,
     content: string,
-    eventType: EventType
+    eventType: EventType,
+    speaker?: string
   ): Promise<CanonicalEvent> {
     // Create event directly (no pending content involved)
     const event = this.stateManager.commitEvent(gameId, {
@@ -693,11 +825,11 @@ export class GameEngine {
       eventType,
       content,
       locationId: game.currentAreaId,
-      witnesses: [],
+      ...this.describeDeed(game, content, eventType, undefined, speaker),
     });
 
     // Trigger auto-advance if in auto mode
-    await this.eventLoop.onSubmit(gameId);
+    await this.advance(gameId);
 
     return event;
   }

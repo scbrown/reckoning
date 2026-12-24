@@ -6,8 +6,40 @@
  */
 
 import { Ok } from '@reckoning/shared';
-import type { Result } from '@reckoning/shared';
+import type { Action, Result } from '@reckoning/shared';
 import type { AIProvider, AIRequest, AIResponse, AIError } from './types.js';
+
+/** A beat in which the player does something others can see. */
+function deed(action: Action, content: string): string {
+  return JSON.stringify({
+    eventType: 'party_action',
+    content,
+    speaker: null,
+    metadata: { action, actor: { type: 'player', id: 'player' } },
+  });
+}
+
+const OPENING = JSON.stringify({
+  eventType: 'narration',
+  content: 'The road ends where strangers watch each other. You step into view, and someone looks up.',
+  speaker: null,
+  suggestedActions: ['Greet the stranger', 'Look around', 'Check your equipment'],
+  metadata: { action: 'enter_location', actor: { type: 'player', id: 'player' } },
+});
+
+const DEEDS: ReadonlyArray<{ action: Action; content: string }> = [
+  { action: 'help', content: 'A loaded cart has slipped into the ditch. You put your shoulder to the wheel until it rolls free.' },
+  { action: 'show_mercy', content: 'A thin hand closes on your purse. You catch the thief by the wrist, look him over, and let him go.' },
+  { action: 'break_promise', content: 'You gave your word to wait until dusk. At noon you shoulder your pack and leave.' },
+  { action: 'tell_truth', content: 'The carter asks who sent you. You tell him the truth, and he stops smiling.' },
+];
+
+/** The deed the story has gone longest without. */
+function nextDeed(prompt: string): string {
+  const [next] = [...DEEDS].sort(
+    (a, b) => prompt.lastIndexOf(a.content) - prompt.lastIndexOf(b.content));
+  return deed(next!.action, next!.content);
+}
 
 /**
  * Mock AI provider that returns instant, deterministic responses.
@@ -42,6 +74,8 @@ export class MockAIProvider implements AIProvider {
 
       // Handle different schema types
       if (schemaName === 'game_content' || schemaName === 'GameContent') {
+        if (request.prompt.includes('Describe the scene for the party entering')) return OPENING;
+        if (request.prompt.includes('Generate the next party member action')) return nextDeed(request.prompt);
         return JSON.stringify({
           eventType: 'narration',
           content: 'The ancient stone walls of the tavern seem to breathe with stories untold. A warm fire crackles in the hearth as the adventurer surveys their surroundings.',

@@ -383,7 +383,7 @@ describe('EventBuilder', () => {
       // Inferred from content/context
       expect(result.action).toBe('threaten');
       expect(result.actorType).toBe('npc');
-      expect(result.actorId).toBe('guard');
+      expect(result.actorId).toBe('guard_1');
       // Player targeted (detected from "you")
       expect(result.targetType).toBe('player');
       // Combined tags

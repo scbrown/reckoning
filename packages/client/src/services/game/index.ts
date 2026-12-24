@@ -15,9 +15,9 @@ import type {
   GameObservation,
   EventType,
 } from '@reckoning/shared';
-import type { SaveSlot } from './types.js';
+import type { NewCompanion, SaveSlot } from './types.js';
 
-export type { SaveSlot };
+export type { NewCompanion, SaveSlot };
 
 /**
  * Evolution types
@@ -227,10 +227,12 @@ export class GameService {
    * Create a new game session
    * @param playerName - Name of the player character
    * @param description - Optional character description
+   * @param companions - Others who join the party
    */
   async newGame(
     playerName: string,
-    description?: string
+    description?: string,
+    companions?: NewCompanion[]
   ): Promise<GameSession> {
     const response = await this.request<{ gameId: string; session: GameSession }>(
       'POST',
@@ -238,6 +240,7 @@ export class GameService {
       {
         playerName,
         playerDescription: description,
+        companions,
       }
     );
     this.currentGameId = response.gameId;

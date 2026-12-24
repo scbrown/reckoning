@@ -171,6 +171,8 @@ export class DMEditor {
    */
   resetEditingState(): void {
     this.isEditing = false;
+    // The next beat may have arrived while the DM's own text was protected.
+    this.update(this.state.getState());
     this.originalContent = this.textarea?.value ?? '';
   }
 

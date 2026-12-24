@@ -12,7 +12,7 @@ import type {
   GeneratedContent,
 } from '@reckoning/shared';
 import type { SSEService } from '../services/sse/index.js';
-import type { GameService } from '../services/game/index.js';
+import type { GameService, NewCompanion } from '../services/game/index.js';
 import type {
   ClientGameState,
   StateListener,
@@ -29,6 +29,8 @@ export class GameStateManager {
   private sseService: SSEService;
   private gameService: GameService;
   private unsubscribers: (() => void)[] = [];
+  /** Counts changes of the waiting beat, so that a late answer cannot undo a newer one */
+  private pendingVersion = 0;
 
   constructor(sseService: SSEService, gameService: GameService) {
     this.sseService = sseService;
@@ -108,13 +110,22 @@ export class GameStateManager {
    * Start a new game
    * @param playerName - Name of the player character
    * @param description - Optional character description
+   * @param companions - Others who join the party
    */
-  async startNewGame(playerName: string, description?: string): Promise<void> {
+  async startNewGame(
+    playerName: string,
+    description?: string,
+    companions?: NewCompanion[]
+  ): Promise<void> {
     this.updateState({ isLoading: true, error: null });
 
     try {
-      const session = await this.gameService.newGame(playerName, description);
+      const session = await this.gameService.newGame(playerName, description, companions);
       const gameId = session.state.id;
+
+      // The opening scene was written while the game was created, before anyone
+      // could be connected to hear about it.
+      const { pending } = await this.gameService.getPending(gameId);
 
       // Connect to SSE stream
       this.setupSSEHandlers();
@@ -123,13 +134,13 @@ export class GameStateManager {
       this.updateState({
         gameId,
         session,
-        editorState: { pending: null, editedContent: null, status: 'idle' },
-        pendingContent: null,
+        ...this.offer(pending),
         systemStatus: null,
         observation: null,
         connected: true,
         isLoading: false,
         narrativeHistory: [],
+        ...(pending ? {} : { error: 'The storyteller sent no opening scene. Use Regenerate to ask again, or Inject to write your own.' }),
       });
     } catch (error) {
       this.updateState({
@@ -205,6 +216,7 @@ export class GameStateManager {
       throw new Error('No game ID available');
     }
 
+    const submitted = this.pendingVersion;
     this.updateState({ isLoading: true, error: null });
 
     try {
@@ -213,10 +225,12 @@ export class GameStateManager {
       // Add to narrative history
       this.addToNarrativeHistory(event);
 
+      // In auto mode the next beat can arrive before this answer does.
+      const nextHasArrived =
+        this.pendingVersion !== submitted && this.state.pendingContent !== null;
       this.updateState({
         session,
-        pendingContent: null,
-        editorState: { pending: null, editedContent: null, status: 'idle' },
+        ...(nextHasArrived ? {} : this.offer(null)),
         isLoading: false,
       });
     } catch (error) {
@@ -444,19 +458,14 @@ export class GameStateManager {
         const pendingContent: GeneratedContent = {
           id: event.generationId,
           generationType: 'narration',
-          eventType: 'narration',
+          eventType: (event.eventType as EventType | undefined) ?? 'narration',
           content: event.content,
-          metadata: {},
+          metadata: event.metadata ?? {},
         };
 
         this.updateState({
           isLoading: false,
-          pendingContent,
-          editorState: {
-            pending: event.content,
-            editedContent: event.content,
-            status: 'editing',
-          },
+          ...this.offer(pendingContent),
           systemStatus: this.state.systemStatus
             ? {
                 ...this.state.systemStatus,
@@ -504,14 +513,18 @@ export class GameStateManager {
 
     // editor_state
     this.unsubscribers.push(
-      this.sseService.on('editor_state', (event) => {
+      this.sseService.on('editor_state', ({ editorState }) => {
+        const { pending, editedContent, status } = editorState;
         this.updateState({
           editorState: {
-            pending: event.content,
-            editedContent: event.content,
-            status: 'editing',
+            pending: pending ? this.state.pendingContent?.content ?? null : null,
+            editedContent,
+            status: status === 'regenerating' ? 'generating' : status,
           },
         });
+        if (pending && !this.state.pendingContent) {
+          this.fetchPending();
+        }
       })
     );
 
@@ -550,6 +563,41 @@ export class GameStateManager {
   // ===========================================================================
   // Private State Management
   // ===========================================================================
+
+  /**
+   * The beat the DM is asked about, or none
+   */
+  private offer(
+    pendingContent: GeneratedContent | null
+  ): Pick<ClientGameState, 'pendingContent' | 'editorState'> {
+    this.pendingVersion++;
+    const content = pendingContent?.content ?? null;
+    return {
+      pendingContent,
+      editorState: { pending: content, editedContent: content, status: content ? 'editing' : 'idle' },
+    };
+  }
+
+  /**
+   * Get a beat the server says is waiting but that never arrived here, because
+   * it was finished while the event stream was not connected.
+   */
+  private async fetchPending(): Promise<void> {
+    const { gameId } = this.state;
+    if (!gameId) return;
+    const version = this.pendingVersion;
+    try {
+      const { pending } = await this.gameService.getPending(gameId);
+      if (pending && this.pendingVersion === version && this.state.gameId === gameId) {
+        this.updateState({ ...this.offer(pending), isLoading: false });
+      }
+    } catch (error) {
+      this.updateState({
+        isLoading: false,
+        error: error instanceof Error ? error.message : 'Failed to get the next beat',
+      });
+    }
+  }
 
   /**
    * Update state with partial changes

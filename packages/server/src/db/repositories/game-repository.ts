@@ -157,6 +157,21 @@ export class GameRepository {
       stats: { health: 100, maxHealth: 100 },
     };
 
+    const companionRows = this.db.prepare(`
+      SELECT c.id, c.name, c.description, c.class, c.stats
+      FROM characters c JOIN parties p ON c.party_id = p.id
+      WHERE p.game_id = ? AND c.role != 'player'
+      ORDER BY c.rowid
+    `).all(id) as { id: string; name: string; description: string | null; class: string | null; stats: string | null }[];
+
+    const companions: Character[] = companionRows.map(c => ({
+      id: c.id,
+      name: c.name,
+      description: c.description || '',
+      class: c.class || '',
+      stats: c.stats ? JSON.parse(c.stats) : { health: 100, maxHealth: 100 },
+    }));
+
     // Get current area with details
     const currentArea = this.getAreaWithDetails(gameRow.current_area_id);
     if (!currentArea) return null;
@@ -171,6 +186,7 @@ export class GameRepository {
     return {
       state: this.rowToGameState(gameRow),
       player,
+      companions,
       currentArea,
       recentEvents,
     };

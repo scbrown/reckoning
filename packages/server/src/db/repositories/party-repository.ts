@@ -12,6 +12,8 @@ export type CharacterRole = 'player' | 'member' | 'companion';
  * Input for creating a character
  */
 export interface CreateCharacterInput {
+  /** Give the player's character the player's own ID, so their deeds are found under it */
+  id?: string;
   name: string;
   description?: string;
   class?: string;
@@ -128,7 +130,7 @@ export class PartyRepository {
    * Add a character to a party
    */
   addCharacter(partyId: string, input: CreateCharacterInput): Character {
-    const id = randomUUID();
+    const id = input.id ?? randomUUID();
     const now = new Date().toISOString();
     const stats = input.stats || { health: 100, maxHealth: 100 };
 

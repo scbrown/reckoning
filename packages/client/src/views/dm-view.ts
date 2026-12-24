@@ -13,7 +13,7 @@
  * - Party View preview pane
  */
 
-import type { GameStateManager } from '../state/index.js';
+import type { ClientGameState, GameStateManager } from '../state/index.js';
 import type { SSEService } from '../services/sse/index.js';
 import type { GameService, CreateSceneDTO } from '../services/game/index.js';
 import type { TTSService } from '../services/tts/index.js';
@@ -33,7 +33,7 @@ import { EvolutionApprovalPanel, type PendingEvolution } from '../components/evo
 import { ScenePanel } from '../components/scene-panel.js';
 import { PartyViewPreview } from './party-view-preview.js';
 
-import type { PlaybackMode } from '@reckoning/shared';
+import type { Area, PlaybackMode } from '@reckoning/shared';
 
 /**
  * Configuration for DM View
@@ -85,6 +85,7 @@ export class DMView {
   private scenePanel: ScenePanel | null = null;
   private partyViewPreview: PartyViewPreview | null = null;
 
+  private shownArea: Area | null = null;
   private unsubscribers: (() => void)[] = [];
   private intervalIds: number[] = [];
 
@@ -172,28 +173,6 @@ export class DMView {
     // Clear container
     if (this.container) {
       this.container.innerHTML = '';
-    }
-  }
-
-  /**
-   * Trigger initial content generation after game start
-   */
-  async startGame(): Promise<void> {
-    try {
-      this.callbacks.onUpdateLoadingStatus('Generating opening scene...', 'This may take a moment');
-      const gameId = this.services.stateManager.getState().gameId;
-      if (gameId) {
-        console.log('[DMView] Triggering first generation for game:', gameId);
-        await this.services.gameService.next(gameId);
-        await Promise.all([
-          this.refreshPendingEvolutions(),
-          this.refreshScenes(),
-        ]);
-      }
-    } catch (error) {
-      console.error('[DMView] Failed to trigger first generation:', error);
-      this.callbacks.onShowLoading(false);
-      this.callbacks.onShowError(error instanceof Error ? error.message : 'Failed to start game');
     }
   }
 
@@ -360,41 +339,53 @@ export class DMView {
     const { sseService } = this.services;
 
     // Listen for generation events
-    sseService.on('generation_started', () => {
-      console.log('[DMView] Generation started');
-      this.callbacks.onShowLoading(true, 'Generating scene...', 'The AI is crafting your story');
-    });
-
-    sseService.on('generation_complete', () => {
-      console.log('[DMView] Generation complete');
-      this.callbacks.onShowLoading(false);
-      this.refreshPendingEvolutions();
-    });
-
-    sseService.on('generation_error', (event) => {
-      console.error('[DMView] Generation error:', event.error);
-      this.callbacks.onShowLoading(false);
-      this.callbacks.onShowError(event.error || 'Generation failed');
-    });
+    this.unsubscribers.push(
+      sseService.on('generation_started', () => {
+        console.log('[DMView] Generation started');
+        this.callbacks.onShowLoading(true, 'Generating scene...', 'The AI is crafting your story');
+      }),
+      sseService.on('generation_complete', () => {
+        console.log('[DMView] Generation complete');
+        this.refreshPendingEvolutions();
+      }),
+      sseService.on('generation_error', (event) => {
+        console.error('[DMView] Generation error:', event.error);
+      })
+    );
   }
 
   private setupStateSubscriptions(): void {
     const { stateManager, sseService } = this.services;
 
     // Subscribe to state changes
-    const unsub = stateManager.subscribe((state) => {
-      // Update controls based on pending content
+    const apply = (state: Readonly<ClientGameState>): void => {
       if (this.controls) {
         const hasPending = !!state.pendingContent || !!state.editorState?.pending;
         this.controls.setAllEnabled(hasPending && !state.isLoading);
+        // Without a beat the DM can still ask for one or write one.
+        this.controls.setEnabled('regenerate', !state.isLoading);
+        this.controls.setEnabled('inject', !state.isLoading);
+      }
+
+      const area = state.session?.currentArea;
+      if (area && area !== this.shownArea) {
+        this.shownArea = area;
+        this.areaPanel?.setArea(area);
+      }
+
+      // The overlay follows the state, so it cannot outlive a missed event.
+      if (!state.isLoading) {
+        this.callbacks.onShowLoading(false);
       }
 
       // Show errors
       if (state.error) {
         this.callbacks.onShowError(state.error);
       }
-    });
-    this.unsubscribers.push(unsub);
+    };
+    this.unsubscribers.push(stateManager.subscribe(apply));
+    // The game was loaded before this view existed.
+    apply(stateManager.getState());
 
     // Update connection status periodically
     const intervalId = window.setInterval(() => {

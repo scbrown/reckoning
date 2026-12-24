@@ -467,3 +467,14 @@ VALUES (
   'A weathered stone marker stands at the intersection of two ancient roads. To the north, dark pines crowd the horizon. Eastward, the land slopes toward distant farmsteads. The western road vanishes into rolling hills, while southward lies the village you left behind. The wind carries whispers of journeys begun and fates yet unwritten.',
   '["starting", "outdoor", "crossroads"]'
 );
+
+-- Someone is always at the crossroads, so the first deeds have a witness
+INSERT OR IGNORE INTO npcs (id, name, description, current_area_id, disposition, tags)
+VALUES (
+  'crossroads-peddler',
+  'Tamsin the Peddler',
+  'A peddler resting against the stone marker, pack at her feet. She watches everyone who passes and forgets very little.',
+  'default-area',
+  'neutral',
+  '["peddler", "witness"]'
+);

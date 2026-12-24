@@ -70,6 +70,8 @@ export interface BuildFromGenerationParams {
   metadata?: AIStructuredMetadata;
   /** Speaker for dialogue events */
   speaker?: string;
+  /** ID the player's deeds are saved under. A party member with this ID is the player. */
+  playerId?: string;
   /** NPCs present in the current area */
   npcsPresent?: Array<{ id: string; name: string }>;
   /** Characters in the party */
@@ -116,29 +118,35 @@ export class EventBuilder {
       eventType,
       content,
       metadata,
-      speaker,
       npcsPresent = [],
       partyMembers = [],
+      playerId = 'player',
     } = params;
+    const speaker = params.speaker ?? this.firstNamed(content, eventType, partyMembers);
+    const resolve = <T extends ActorRef | TargetRef>(ref: T): T =>
+      this.resolveRef(ref, playerId, npcsPresent, partyMembers);
 
     // Determine actor (priority: metadata > inference)
-    const actor = metadata?.actor
-      ? metadata.actor
-      : this.determineActor(generationType, eventType, speaker, partyMembers);
+    const namedActor = metadata?.actor
+      ?? this.determineActor(generationType, eventType, speaker, partyMembers);
+    const actor = namedActor && resolve(namedActor);
 
     // Extract targets (priority: metadata > inference)
-    const targets = metadata?.targets?.length
+    const targets = (metadata?.targets?.length
       ? metadata.targets
-      : this.extractTargets(content, eventType, npcsPresent, partyMembers);
+      : this.extractTargets(content, eventType, npcsPresent, partyMembers)
+    ).map(resolve).filter(target => target.id !== actor?.id);
 
     // Extract action (priority: metadata > inference)
     const action = metadata?.action && isValidAction(metadata.action)
       ? metadata.action as Action
-      : this.inferActionFromContent(content, eventType);
+      : this.inferAction(content);
 
-    // Extract witnesses (priority: metadata > inference)
-    const witnesses = metadata?.witnesses?.length
-      ? metadata.witnesses.map(w => w.id)
+    // Extract witnesses (priority: metadata > inference).
+    // An empty list from the storyteller means nobody saw it, so it is kept.
+    const involved = new Set([actor?.id, ...targets.map(target => target.id)]);
+    const witnesses = metadata?.witnesses
+      ? [...new Set(metadata.witnesses.map(w => resolve(w).id))].filter(id => !involved.has(id))
       : this.extractWitnesses(content, actor, targets, npcsPresent, partyMembers);
 
     // Generate tags (combines metadata tags with auto-generated)
@@ -155,6 +163,42 @@ export class EventBuilder {
       witnesses,
       tags,
     };
+  }
+
+  /**
+   * Swap the names a storyteller uses ("player", "Maren") for the IDs the game
+   * saves, so that habits, memories and the trial can find them again.
+   */
+  private resolveRef<T extends ActorRef | TargetRef>(
+    ref: T,
+    playerId: string,
+    npcsPresent: Array<{ id: string; name: string }>,
+    partyMembers: Array<{ id: string; name: string }>
+  ): T {
+    if (ref.type === 'player') return { ...ref, id: playerId };
+    const known = ref.type === 'npc' ? npcsPresent : ref.type === 'character' ? partyMembers : [];
+    const match = known.find(entity => entity.id === ref.id)
+      ?? known.find(entity => this.normalizeId(entity.name) === this.normalizeId(ref.id));
+    if (!match) return ref;
+    return match.id === playerId
+      ? { ...ref, type: 'player', id: playerId }
+      : { ...ref, id: match.id };
+  }
+
+  /**
+   * The party member a party event names first is the one acting in it.
+   */
+  private firstNamed(
+    content: string,
+    eventType: EventType,
+    partyMembers: Array<{ id: string; name: string }>
+  ): string | undefined {
+    if (eventType !== 'party_action' && eventType !== 'party_dialogue') return undefined;
+    const contentLower = content.toLowerCase();
+    return partyMembers
+      .map(member => ({ name: member.name, at: contentLower.indexOf(member.name.toLowerCase()) }))
+      .filter(member => member.at >= 0)
+      .sort((a, b) => a.at - b.at)[0]?.name;
   }
 
   /**
@@ -253,7 +297,8 @@ export class EventBuilder {
   }
 
   /**
-   * Extract witnesses from content, excluding actor and targets.
+   * Everyone present sees what happens, except the actor and the targets.
+   * Nobody does when the content says it went unseen.
    *
    * @param content - Narrative content
    * @param actor - The acting entity
@@ -269,43 +314,11 @@ export class EventBuilder {
     npcsPresent: Array<{ id: string; name: string }> = [],
     partyMembers: Array<{ id: string; name: string }> = []
   ): string[] {
-    const witnesses: string[] = [];
-    const excludeIds = new Set<string>();
+    if (this.isUnseen(content)) return [];
 
-    // Exclude actor and targets from witnesses
-    if (actor?.id) {
-      excludeIds.add(actor.id);
-    }
-    for (const target of targets) {
-      excludeIds.add(target.id);
-    }
-
-    const contentLower = content.toLowerCase();
-
-    // Add mentioned NPCs as witnesses (if not actor/target)
-    for (const npc of npcsPresent) {
-      if (!excludeIds.has(npc.id) && contentLower.includes(npc.name.toLowerCase())) {
-        witnesses.push(npc.id);
-      }
-    }
-
-    // Add mentioned party members as witnesses (if not actor/target)
-    for (const member of partyMembers) {
-      if (!excludeIds.has(member.id) && contentLower.includes(member.name.toLowerCase())) {
-        witnesses.push(member.id);
-      }
-    }
-
-    // If no specific witnesses found but event is public, add all present NPCs
-    if (witnesses.length === 0 && this.isPublicEvent(content)) {
-      for (const npc of npcsPresent) {
-        if (!excludeIds.has(npc.id)) {
-          witnesses.push(npc.id);
-        }
-      }
-    }
-
-    return [...new Set(witnesses)];
+    const involved = new Set([actor?.id, ...targets.map(target => target.id)]);
+    const present = [...npcsPresent, ...partyMembers].map(entity => entity.id);
+    return [...new Set(present)].filter(id => !involved.has(id));
   }
 
   /**
@@ -370,7 +383,7 @@ export class EventBuilder {
    * Infer action from content when not provided by AI.
    * Uses pattern matching to identify the most likely action.
    */
-  private inferActionFromContent(content: string, _eventType: EventType): Action | undefined {
+  inferAction(content: string): Action | undefined {
     const contentLower = content.toLowerCase();
 
     // Violence patterns
@@ -527,22 +540,16 @@ export class EventBuilder {
   }
 
   /**
-   * Check if the event seems to be public (witnessed by others).
+   * Check if the content says that nobody saw the event.
    */
-  private isPublicEvent(content: string): boolean {
-    const publicPatterns = [
-      'loudly',
-      'shouted',
-      'announced',
-      'in front of',
-      'publicly',
-      'for all to see',
-      'witnessed',
-      'watched',
-      'crowd',
-      'gathered',
-    ];
-    return this.matchesPatterns(content.toLowerCase(), publicPatterns);
+  private isUnseen(content: string): boolean {
+    return this.matchesPatterns(content, [
+      '\\bunseen\\b',
+      '\\bunnoticed\\b',
+      '\\bin secret\\b',
+      '\\bsecretly\\b',
+      '\\b(no one|nobody) (sees|saw|notices|noticed|is watching|was watching|is looking|was looking)\\b',
+    ]);
   }
 
   /**

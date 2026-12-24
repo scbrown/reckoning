@@ -8,6 +8,7 @@ import type {
   GameSession,
   DMEditorState,
   CanonicalEvent,
+  GeneratedContent,
 } from '@reckoning/shared';
 
 // =============================================================================
@@ -63,6 +64,10 @@ function createMockEvent(): CanonicalEvent {
     locationId: 'area-1',
     witnesses: [],
   };
+}
+
+function beat(id: string, content: string): GeneratedContent {
+  return { id, content, generationType: 'narration', eventType: 'narration', metadata: {} };
 }
 
 type SSEHandler = (event: unknown) => void;
@@ -233,8 +238,7 @@ describe('GameStateManager', () => {
 
       expect(gameService.newGame).toHaveBeenCalledWith(
         'Test Player',
-        'A brave hero'
-      );
+        'A brave hero', undefined);
 
       const state = manager.getState();
       expect(state.gameId).toBe('game-123');
@@ -477,6 +481,60 @@ describe('GameStateManager', () => {
     });
   });
 
+  describe('playing without a refresh', () => {
+    it('should open a new game on the scene written while it was created', async () => {
+      const opening = beat('gen-opening', 'You arrive at the crossroads.');
+      vi.mocked(gameService.getPending).mockResolvedValue({
+        pending: opening,
+        editorState: createMockEditorState(),
+      });
+
+      await manager.startNewGame('Test Player');
+
+      const state = manager.getState();
+      expect(state.pendingContent).toEqual(opening);
+      expect(state.editorState?.pending).toBe(opening.content);
+      expect(state.isLoading).toBe(false);
+    });
+
+    it('should keep the next beat when it arrives before the answer to Accept', async () => {
+      await manager.startNewGame('Test Player');
+      sseService._emit('generation_complete', {
+        type: 'generation_complete', generationId: 'gen-1', content: 'First beat',
+      });
+      vi.mocked(gameService.submit).mockImplementation(async () => {
+        // In auto mode the server writes the next beat before it answers.
+        sseService._emit('generation_complete', {
+          type: 'generation_complete', generationId: 'gen-2', content: 'Second beat',
+        });
+        return { event: createMockEvent(), session: createMockSession() };
+      });
+
+      await manager.submitContent({ type: 'ACCEPT' });
+
+      const state = manager.getState();
+      expect(state.pendingContent?.content).toBe('Second beat');
+      expect(state.editorState?.pending).toBe('Second beat');
+      expect(state.narrativeHistory).toHaveLength(1);
+    });
+
+    it('should show what kind of beat was offered and who acts in it', async () => {
+      await manager.startNewGame('Test Player');
+      sseService._emit('generation_complete', {
+        type: 'generation_complete',
+        generationId: 'gen-1',
+        content: 'I will not leave him.',
+        eventType: 'party_dialogue',
+        metadata: { speaker: 'Mira' },
+      });
+
+      expect(manager.getState().pendingContent).toMatchObject({
+        eventType: 'party_dialogue',
+        metadata: { speaker: 'Mira' },
+      });
+    });
+  });
+
   describe('SSE event handling', () => {
     beforeEach(async () => {
       await manager.startNewGame('Test Player');
@@ -568,16 +626,60 @@ describe('GameStateManager', () => {
     });
 
     describe('editor_state', () => {
-      it('should update editor state', () => {
+      it('should take the edited text and status from the server', () => {
+        sseService._emit('generation_complete', {
+          type: 'generation_complete',
+          generationId: 'gen-1',
+          content: 'Offered beat',
+        });
         sseService._emit('editor_state', {
           type: 'editor_state',
-          content: 'New editor content',
-          timestamp: new Date().toISOString(),
+          editorState: { pending: true, editedContent: 'Edited beat', status: 'editing' },
         });
 
         const state = manager.getState();
-        expect(state.editorState?.pending).toBe('New editor content');
-        expect(state.editorState?.editedContent).toBe('New editor content');
+        expect(state.editorState).toEqual({
+          pending: 'Offered beat',
+          editedContent: 'Edited beat',
+          status: 'editing',
+        });
+      });
+
+      it('should fetch a beat that finished while the stream was not connected', async () => {
+        vi.mocked(gameService.getPending).mockResolvedValue({
+          pending: beat('gen-missed', 'The beat nobody announced'),
+          editorState: createMockEditorState(),
+        });
+
+        // The server sends this snapshot on every connection and reconnection.
+        sseService._emit('editor_state', {
+          type: 'editor_state',
+          editorState: { pending: true, editedContent: null, status: 'editing' },
+        });
+
+        await vi.waitFor(() =>
+          expect(manager.getState().pendingContent?.id).toBe('gen-missed'));
+        expect(manager.getState().isLoading).toBe(false);
+      });
+
+      it('should not bring back an older beat when a newer one arrives first', async () => {
+        let answer: (value: Awaited<ReturnType<GameService['getPending']>>) => void = () => {};
+        vi.mocked(gameService.getPending).mockReturnValue(
+          new Promise(resolve => { answer = resolve; }));
+        sseService._emit('editor_state', {
+          type: 'editor_state',
+          editorState: { pending: true, editedContent: null, status: 'editing' },
+        });
+        sseService._emit('generation_complete', {
+          type: 'generation_complete',
+          generationId: 'gen-new',
+          content: 'Newer beat',
+        });
+        answer({ pending: beat('gen-old', 'Older beat'), editorState: createMockEditorState() });
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(manager.getState().pendingContent?.id).toBe('gen-new');
       });
     });
 
