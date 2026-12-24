@@ -83,6 +83,9 @@ export function runMigrations(database: Database.Database): void {
   // Migration: NARR-004 - Add current scene tracking to games
   // Tracks which scene is currently active in a game
   addColumnIfNotExists(database, 'games', 'current_scene_id', 'TEXT');
+
+  // Migration: keep the whole waiting beat, so that it can be accepted after a restart
+  addColumnIfNotExists(database, 'editor_state', 'pending_beat', 'TEXT');
 }
 
 /**

@@ -518,6 +518,63 @@ describe('GameStateManager', () => {
       expect(state.narrativeHistory).toHaveLength(1);
     });
 
+    it('should show an accepted beat while the next one is still being written', async () => {
+      await manager.startNewGame('Test Player');
+      sseService._emit('generation_complete', {
+        type: 'generation_complete', generationId: 'gen-1', content: 'First beat', eventType: 'narration',
+      });
+      const submit = vi.mocked(gameService.submit).getMockImplementation()!;
+      vi.mocked(gameService.submit).mockImplementation(async (...args) => {
+        sseService._emit('editor_state', {
+          type: 'editor_state', editorState: { pending: false, editedContent: null, status: 'idle' },
+        });
+        sseService._emit('generation_started', { type: 'generation_started', contentType: 'dm_continuation' });
+        return submit(...args);
+      });
+      await manager.submitContent({ type: 'ACCEPT' });
+
+      expect(manager.getState()).toMatchObject({
+        isLoading: true, pendingContent: null, editorState: { pending: null, status: 'generating' },
+      });
+      expect(manager.getState().narrativeHistory).toHaveLength(1);
+
+      sseService._emit('generation_complete', {
+        type: 'generation_complete', generationId: 'gen-2', content: 'Second beat', eventType: 'narration',
+      });
+      expect(manager.getState()).toMatchObject({ isLoading: false, editorState: { status: 'editing' } });
+    });
+
+    it('should go on waiting when a beat the DM wrote is saved before the next one is ready', async () => {
+      await manager.startNewGame('Test Player');
+      const inject = vi.mocked(gameService.inject).getMockImplementation()!;
+      vi.mocked(gameService.inject).mockImplementation(async (...args) => {
+        sseService._emit('generation_started', { type: 'generation_started', contentType: 'dm_continuation' });
+        return inject(...args);
+      });
+      await manager.injectContent('Rain falls.', 'narration');
+      expect(manager.getState()).toMatchObject({ isLoading: true, editorState: { status: 'generating' } });
+      expect(manager.getState().narrativeHistory).toHaveLength(1);
+    });
+
+    it('should stop waiting when the stream comes back after the storyteller failed', async () => {
+      await manager.startNewGame('Test Player');
+      sseService._emit('generation_started', { type: 'generation_started', contentType: 'dm_continuation' });
+      sseService._emit('editor_state', {
+        type: 'editor_state', editorState: { pending: false, editedContent: null, status: 'idle' },
+      });
+      expect(manager.getState()).toMatchObject({ isLoading: false, editorState: { status: 'idle' } });
+    });
+
+    it('should wait for the beat that is being written when the page is opened', async () => {
+      const getSession = vi.mocked(gameService.getSession).getMockImplementation()!;
+      vi.mocked(gameService.getSession).mockImplementation(async (...args) => ({
+        ...await getSession(...args),
+        editorState: { pending: null, editedContent: null, status: 'generating' },
+      }));
+      await manager.initGame('game-123');
+      expect(manager.getState().isLoading).toBe(true);
+    });
+
     it('should show what kind of beat was offered and who acts in it', async () => {
       await manager.startNewGame('Test Player');
       sseService._emit('generation_complete', {

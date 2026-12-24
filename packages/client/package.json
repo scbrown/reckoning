@@ -14,6 +14,7 @@
     "test:e2e": "playwright test",
     "test:e2e:trial": "playwright test -c playwright.trial.config.ts",
     "test:e2e:new-game": "playwright test -c playwright.new-game.config.ts",
+    "test:e2e:five-beats": "playwright test -c playwright.five-beats.config.ts",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:debug": "playwright test --debug",

@@ -43,6 +43,15 @@ export default defineConfig({
         target: `http://localhost:${serverPort}`,
         changeOrigin: true,
         // Don't rewrite - server routes include /api prefix
+        // When the server stops, the proxy would keep the event stream open, and the page
+        // would never connect again.
+        configure: (proxy) => {
+          proxy.on('proxyRes', (fromServer, _request, toPage) => {
+            fromServer.on('close', () => {
+              if (!fromServer.complete) toPage.destroy();
+            });
+          });
+        },
       },
     },
   },

@@ -13,7 +13,7 @@ import { EventRepository, GameRepository } from '../db/repositories/index.js';
 import { PatternObserver } from '../services/chronicle/pattern-observer.js';
 import { ScenarioGenerator } from '../services/chronicle/scenario-generator.js';
 import { ChronicleNarrator } from '../services/chronicle/narrator.js';
-import { VerdictClassifier } from '../services/chronicle/trial.js';
+import { VerdictClassifier, withoutOpeningScene } from '../services/chronicle/trial.js';
 import { ChronicleRepository } from '../db/repositories/chronicle-repository.js';
 import { buildTrialTestimony } from '../services/chronicle/testimony.js';
 import { MemoryJournalRepository } from '../db/repositories/memory-journal-repository.js';
@@ -655,15 +655,18 @@ export async function chronicleRoutes(fastify: FastifyInstance) {
           playerMemories.set(mem.sourceEventId, mem.content);
         }
 
+        const [first] = eventRepo.findByGame(gameId, { limit: 1 });
+        const deeds = withoutOpeningScene(events, first);
+
         const classifier = new VerdictClassifier();
-        const charges = classifier.selectCharges(events, chronicleExcerpts, playerMemories);
+        const charges = classifier.selectCharges(deeds, chronicleExcerpts, playerMemories);
         const verdict = classifier.classify(patterns, events);
         const reputation = chronicleRepo.getReputationScore(gameId);
 
         return reply.send({
           charges,
           verdict,
-          ...await buildTrialTestimony(db, gameId, playerId, events),
+          ...await buildTrialTestimony(db, gameId, playerId, deeds),
           patterns,
           reputation,
           chronicleEntryCount: chronicleEntries.length,

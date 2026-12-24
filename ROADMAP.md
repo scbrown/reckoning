@@ -43,14 +43,15 @@ accept beats. It is still plain: no faces and no scenery yet.
 
 ### A trial with witnesses from your game
 
-The trial page reads the charges and lets everyone who saw your deeds speak. This one comes from
-the game in the pictures above, after three accepted beats. The witnesses do not disagree yet:
-each repeats what happened word for word. Memories that bend come with the memory journal under
+The trial page reads the charges and hears everyone who saw your deeds, and the person each deed
+was done to. Each tells in a sentence or two what they saw; the opening scene is not a charge.
+This one comes from a game of five beats, played with the practice storyteller. The witnesses do
+not disagree yet. Memories that bend come with the memory journal under
 [Next](#next-january-and-february-2027). The page can also draw you the way each witness
 remembers you, but play does not make a portrait yet. The Dungeon Master screen has no
 link to the trial yet either; you open the page by its address.
 
-<img src="assets/roadmap/trial.png" width="720" alt="The trial page of a played game. Charges: the player helped a loaded cart out of a ditch, and let a thief go. Three witnesses speak for the defense, Tamsin the Peddler and the companions Mira and Bram, and all give the same account. The verdict says too little is known of this traveler to render judgment.">
+<img src="assets/roadmap/trial.png" width="720" alt="The trial page of a played game. Charges: the player helped a loaded cart out of a ditch, confessed to taking the cart, and let a thief go. Three witnesses speak for the defense, each with one sentence for each deed. Mira and Bram, the companions, saw Aldric confess to Tamsin. Tamsin the Peddler says: Aldric confessed to me. The verdict says too little is known of this traveler to render judgment.">
 
 ## Now: December 2026
 

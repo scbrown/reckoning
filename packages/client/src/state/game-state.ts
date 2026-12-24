@@ -95,7 +95,7 @@ export class GameStateManager {
         systemStatus: system,
         observation,
         connected: true,
-        isLoading: false,
+        isLoading: editorState.status === 'generating',
       });
     } catch (error) {
       this.updateState({
@@ -230,8 +230,8 @@ export class GameStateManager {
         this.pendingVersion !== submitted && this.state.pendingContent !== null;
       this.updateState({
         session,
-        ...(nextHasArrived ? {} : this.offer(null)),
-        isLoading: false,
+        ...(nextHasArrived || this.isBeingWritten() ? {} : this.offer(null)),
+        isLoading: this.isBeingWritten(),
       });
     } catch (error) {
       this.updateState({
@@ -307,7 +307,7 @@ export class GameStateManager {
 
       this.updateState({
         session,
-        isLoading: false,
+        isLoading: this.isBeingWritten(),
       });
     } catch (error) {
       this.updateState({
@@ -442,6 +442,9 @@ export class GameStateManager {
       this.sseService.on('generation_started', () => {
         this.updateState({
           isLoading: true,
+          // The server let go of the old beat.
+          ...this.offer(null),
+          editorState: { pending: null, editedContent: null, status: 'generating' },
           systemStatus: this.state.systemStatus
             ? {
                 ...this.state.systemStatus,
@@ -517,7 +520,10 @@ export class GameStateManager {
     this.unsubscribers.push(
       this.sseService.on('editor_state', ({ editorState }) => {
         const { pending, editedContent, status } = editorState;
+        // The answer may have come, or failed, while the stream was not connected.
+        const isOver = this.isBeingWritten() && (status === 'idle' || status === 'editing');
         this.updateState({
+          ...(isOver ? { isLoading: false } : {}),
           editorState: {
             pending: pending ? this.state.pendingContent?.content ?? null : null,
             editedContent,
@@ -578,6 +584,13 @@ export class GameStateManager {
       pendingContent,
       editorState: { pending: content, editedContent: content, status: content ? 'editing' : 'idle' },
     };
+  }
+
+  /**
+   * Whether the storyteller is writing the next beat
+   */
+  private isBeingWritten(): boolean {
+    return this.state.editorState?.status === 'generating';
   }
 
   /**

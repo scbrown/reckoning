@@ -2,7 +2,8 @@
  * Mock AI Provider for E2E Testing
  *
  * Returns deterministic responses without calling Claude CLI.
- * Use by setting USE_MOCK_AI=true environment variable.
+ * Use by setting USE_MOCK_AI=true environment variable. With MOCK_AI_DELAY_MS it takes
+ * its time, as the real storyteller does.
  */
 
 import { Ok } from '@reckoning/shared';
@@ -50,6 +51,8 @@ export class MockAIProvider implements AIProvider {
 
   async execute(request: AIRequest): Promise<Result<AIResponse, AIError>> {
     console.log('[MockAI] Executing mock prompt (bypassing Claude CLI)');
+    const delay = Number(process.env.MOCK_AI_DELAY_MS) || 0;
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
 
     // Generate a deterministic response based on whether a schema is requested
     const content = this.generateMockContent(request);

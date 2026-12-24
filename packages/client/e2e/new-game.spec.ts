@@ -69,6 +69,7 @@ test('from new game to three accepted beats and a trial, without a refresh', asy
 
   await page.goto(`/trial.html?gameId=${gameId}&playerId=${playerId}`);
   const witnesses = page.locator('#testimony article');
-  await expect(witnesses.filter({ hasText: 'Mira' })).toContainText(accepted[0]!);
+  await expect(witnesses.filter({ hasText: 'Mira' })).toContainText('I saw how you put your shoulder to the wheel');
+  await expect(witnesses.filter({ hasText: accepted[0]! })).toHaveCount(0);
   await picture(page, 'trial');
 });

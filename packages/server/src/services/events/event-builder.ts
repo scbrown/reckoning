@@ -94,6 +94,33 @@ export interface StructuredEventData {
   tags: string[];
 }
 
+/** Someone the words can name: an NPC who is present, or a member of the party */
+interface Person {
+  id: string;
+  name: string;
+}
+
+/** Someone who can act and be acted on */
+interface PersonRef {
+  type: 'player' | 'character' | 'npc';
+  id: string;
+}
+
+/** A place in the words where someone is named */
+interface Mention {
+  who: PersonRef;
+  at: number;
+}
+
+const PARTY_EVENTS: readonly EventType[] = ['party_action', 'party_dialogue'];
+const NPC_EVENTS: readonly EventType[] = ['npc_action', 'npc_dialogue'];
+
+/** Words before a name that make it a bystander: "while Tamsin watches" */
+const MEANWHILE = /(?<!\p{L})(?:as|while|when|whenever|if|after|before|until|because|though|although|since)\s+$/iu;
+/** Words before a name that make it anything but the one who acts: "from Tamsin" */
+const BESIDE = /(?<!\p{L})(?:for|with|without|to|at|from|of|by|near|behind|beside|beneath|under|over|on|in|into|onto|around|against|towards?|past)\s+$/iu;
+const SPEECH = /"[^"]*"|“[^”]*”/g;
+
 // =============================================================================
 // EventBuilder Class
 // =============================================================================
@@ -131,7 +158,7 @@ export class EventBuilder {
 
     // Determine actor (priority: metadata > inference)
     const namedActor = metadata?.actor
-      ?? (speaker ? undefined : this.whoActs(content, eventType, partyMembers))
+      ?? (speaker ? undefined : this.whoActs(content, eventType, partyMembers, npcsPresent))
       ?? this.determineActor(generationType, eventType, speaker, partyMembers);
     const actor = namedActor && resolve(namedActor);
 
@@ -187,7 +214,7 @@ export class EventBuilder {
     if (ref.type === 'player') return { ...ref, id: playerId };
     const known = ref.type === 'npc' ? npcsPresent : ref.type === 'character' ? partyMembers : [];
     const match = known.find(entity => entity.id === ref.id)
-      ?? known.find(entity => this.normalizeId(entity.name) === this.normalizeId(ref.id));
+      ?? this.personCalled(ref.id, known, [...npcsPresent, ...partyMembers]);
     if (!match) return ref;
     return match.id === playerId
       ? { ...ref, type: 'player', id: playerId }
@@ -195,37 +222,120 @@ export class EventBuilder {
   }
 
   /**
-   * Who acts in a party event, going by whoever its words mention first:
-   * "you" are the player, anyone else is called by name.
+   * Who acts, going by the words: whoever is named where the deed is told. "You" are the
+   * player, anyone else is called by name. When no deed is told, it is whoever is named
+   * first of those the event is about.
    */
   whoActs(
     content: string,
     eventType: EventType,
-    partyMembers: Array<{ id: string; name: string }>
+    partyMembers: Person[],
+    npcsPresent: Person[] = []
   ): ActorRef | undefined {
-    if (eventType !== 'party_action' && eventType !== 'party_dialogue') return undefined;
-    const words = ` ${content.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
-    const mentioned = (name: string): number =>
-      words.indexOf(` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `);
-    const candidates: Array<{ actor: ActorRef; at: number }> = [
-      { actor: { type: 'player', id: 'player' }, at: mentioned('you') },
-      ...partyMembers.map(member => ({
-        actor: { type: 'character' as const, id: member.id },
-        at: mentioned(member.name),
-      })),
-    ];
-    return candidates.filter(({ at }) => at >= 0).sort((x, y) => x.at - y.at)[0]?.actor;
+    const byParty = PARTY_EVENTS.includes(eventType);
+    if (!byParty && !NPC_EVENTS.includes(eventType)) return undefined;
+    const told = this.withoutSpeech(content);
+    const named = this.actorsNamed(told, partyMembers, npcsPresent);
+    return this.whoDoesTheDeed(told, named)
+      ?? named.find(({ who }) => (who.type !== 'npc') === byParty)?.who;
   }
 
   /**
-   * Whether the words tell what someone in the party does, rather than what is or
-   * happens around them: a sentence starts with "you" or a name, and a deed is done.
+   * What kind of event the words tell of, when they tell what someone does rather than what
+   * is or happens around them: a sentence starts with "you" or a name, and a deed is done.
    */
-  tellsPartyDeed(content: string, partyMembers: Array<{ id: string; name: string }>): boolean {
-    const starts = ['you', ...partyMembers.map(({ name }) => name.toLowerCase())];
-    const sentences = content.toLowerCase().split(/[.!?\n]\s*/);
-    return sentences.some(sentence => starts.some(who => sentence.startsWith(`${who} `)))
-      && this.inferAction(content) !== undefined;
+  typeOfDeed(
+    content: string,
+    partyMembers: Person[],
+    npcsPresent: Person[]
+  ): 'party_action' | 'npc_action' | undefined {
+    const told = this.withoutSpeech(content);
+    const named = this.actorsNamed(told, partyMembers, npcsPresent);
+    if (!named.some(({ at }) => /(^|[.!?\n])\s*$/.test(told.slice(0, at)))) return undefined;
+    const doer = this.whoDoesTheDeed(told, named);
+    return doer && (doer.type === 'npc' ? 'npc_action' : 'party_action');
+  }
+
+  /**
+   * Whoever is named in front of the verb of the deed, in the same sentence. A sentence that
+   * starts with "he" or "she" goes on about someone named earlier.
+   */
+  private whoDoesTheDeed(told: string, named: Mention[]): ActorRef | undefined {
+    const action = this.inferAction(told);
+    const telling = action && [...told.matchAll(/[^.!?\n]+[.!?\n]*/g)]
+      .find(([sentence]) => this.inferAction(sentence) === action);
+    if (!telling) return undefined;
+    const [sentence] = telling;
+    const start = telling.index;
+    // The verb is where the sentence, read word by word, first tells of this deed.
+    const verb = start + ([...sentence.matchAll(/\S+/g)]
+      .map(word => word.index + word[0].length)
+      .find(end => this.inferAction(sentence.slice(0, end)) === action) ?? sentence.length);
+    const goesOn = /^\s*(he|she|they)\b/i.test(sentence);
+    const before = named.filter(({ at }) => at < verb && (goesOn || at >= start));
+    const acts = before.find(({ at }) => !MEANWHILE.test(told.slice(0, at)) && !BESIDE.test(told.slice(0, at)));
+    return (acts ?? before[0])?.who;
+  }
+
+  /**
+   * Everyone the words name who could be acting. "Tamsin's mule" is not Tamsin.
+   */
+  private actorsNamed(told: string, partyMembers: Person[], npcsPresent: Person[]): Mention[] {
+    const you = [...told.matchAll(/(?<!\p{L})you(?!\p{L})/giu)]
+      .map(({ index }): Mention => ({ who: { type: 'player', id: 'player' }, at: index }));
+    const others = this.peopleNamed(told, partyMembers, npcsPresent, "(?!['’]s?(?!\\p{L}))");
+    return [...you, ...others].sort((x, y) => x.at - y.at);
+  }
+
+  /**
+   * Find people by their full name, or by a part of it ("Tamsin" for Tamsin the Peddler) that
+   * nobody else present has. A part must be written with its capital, so that a smith called
+   * Will is not found in "he will".
+   */
+  private peopleNamed(
+    content: string,
+    partyMembers: Person[],
+    npcsPresent: Person[],
+    notFollowedBy = ''
+  ): Mention[] {
+    const everyone = [...npcsPresent, ...partyMembers];
+    const names = new Set(everyone.flatMap(({ name }) => [name, ...this.partsOf(name)]));
+    if (!names.size) return [];
+    const anyName = [...names].sort((x, y) => y.length - x.length)
+      .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${anyName})(?![\\p{L}\\p{N}])${notFollowedBy}`, 'giu');
+    return [...content.matchAll(pattern)].flatMap(({ 0: name, index }): Mention[] => {
+      const isFull = everyone.some(person => person.name.toLowerCase() === name.toLowerCase());
+      const person = isFull || names.has(name) ? this.personCalled(name, everyone, everyone) : undefined;
+      if (!person) return [];
+      return [{ who: { type: npcsPresent.includes(person) ? 'npc' : 'character', id: person.id }, at: index }];
+    });
+  }
+
+  /**
+   * The one of these people who has this name, or this part of a name if nobody else has it
+   */
+  private personCalled<T extends Person>(name: string, people: T[], everyone: Person[]): T | undefined {
+    const called = this.normalizeId(name);
+    const full = people.filter(person => this.normalizeId(person.name) === called);
+    if (full.length) return full.length === 1 ? full[0] : undefined;
+    const has = (person: Person): boolean =>
+      this.partsOf(person.name).some(part => this.normalizeId(part) === called);
+    return everyone.filter(has).length === 1 ? people.find(has) : undefined;
+  }
+
+  /**
+   * The parts of a name someone may be called by: "Tamsin" and "Peddler" of Tamsin the Peddler
+   */
+  private partsOf(name: string): string[] {
+    return name.split(/[^\p{L}\p{N}'’-]+/u).filter(part => /^\p{Lu}/u.test(part) && !/^(The|An?|Of)$/.test(part));
+  }
+
+  /**
+   * Blank out what people say, and leave everything else where it is
+   */
+  private withoutSpeech(content: string): string {
+    return content.replace(SPEECH, speech => ' '.repeat(speech.length));
   }
 
   /**
@@ -255,9 +365,7 @@ export class EventBuilder {
     if (eventType === 'party_action' || eventType === 'party_dialogue') {
       if (speaker) {
         // Check if speaker matches a party member
-        const member = partyMembers.find(
-          m => m.name.toLowerCase() === speaker.toLowerCase()
-        );
+        const member = this.personCalled(speaker, partyMembers, partyMembers);
         if (member) {
           return { type: 'character', id: member.id };
         }
@@ -295,16 +403,11 @@ export class EventBuilder {
     partyMembers: Array<{ id: string; name: string }> = []
   ): TargetRef[] {
     const targets: TargetRef[] = [];
-    const contentLower = content.toLowerCase();
+    const named = this.whoItIsDoneTo(content, eventType, npcsPresent, partyMembers);
 
     // For NPC actions/dialogue directed at party
-    if (eventType === 'npc_action' || eventType === 'npc_dialogue') {
-      // Check if any party member is mentioned
-      for (const member of partyMembers) {
-        if (contentLower.includes(member.name.toLowerCase())) {
-          targets.push({ type: 'character', id: member.id });
-        }
-      }
+    if (NPC_EVENTS.includes(eventType)) {
+      targets.push(...named.filter(({ type }) => type === 'character'));
       // If content mentions "you" or party-related terms, target the player
       if (this.mentionsPlayer(content)) {
         targets.push({ type: 'player', id: 'player' });
@@ -312,15 +415,29 @@ export class EventBuilder {
     }
 
     // For party actions, check for NPC targets
-    if (eventType === 'party_action' || eventType === 'party_dialogue') {
-      for (const npc of npcsPresent) {
-        if (contentLower.includes(npc.name.toLowerCase())) {
-          targets.push({ type: 'npc', id: npc.id });
-        }
-      }
+    if (PARTY_EVENTS.includes(eventType)) {
+      targets.push(...named.filter(({ type }) => type === 'npc'));
     }
 
     return targets;
+  }
+
+  /**
+   * Everyone named besides the one who acts. Someone who is only spoken to, or is there
+   * meanwhile, counts when nobody else is named.
+   */
+  private whoItIsDoneTo(
+    content: string,
+    eventType: EventType,
+    npcsPresent: Person[],
+    partyMembers: Person[]
+  ): PersonRef[] {
+    const told = this.withoutSpeech(content);
+    const doer = this.whoActs(content, eventType, partyMembers, npcsPresent);
+    const others = this.peopleNamed(content, partyMembers, npcsPresent).filter(({ who }) => who.id !== doer?.id);
+    const directly = others.filter(({ at }) => told[at] !== ' ' && !MEANWHILE.test(told.slice(0, at)));
+    const people = (directly.length ? directly : others).map(({ who }) => who);
+    return people.filter(({ id }, index) => people.findIndex(person => person.id === id) === index);
   }
 
   /**
@@ -537,7 +654,7 @@ export class EventBuilder {
     }
 
     // The patterns above only know the past tense. What someone merely says is not done.
-    return this.classifier.classify(content.replace(/"[^"]*"|“[^”]*”/g, ' ')).action;
+    return this.classifier.classify(content.replace(SPEECH, ' ')).action;
   }
 
   /**
@@ -570,7 +687,7 @@ export class EventBuilder {
   /**
    * Check if the content says that nobody saw the event.
    */
-  private isUnseen(content: string): boolean {
+  isUnseen(content: string): boolean {
     return this.matchesPatterns(content, [
       '\\bunseen\\b',
       '\\bunnoticed\\b',
