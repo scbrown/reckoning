@@ -2,6 +2,8 @@
 
 A GenAI-powered tabletop RPG where every action is remembered and interpreted differently by witnesses. Players face judgment for who they became, not what they intended.
 
+See the [roadmap](ROADMAP.md) for what works today and what comes next.
+
 ## Quick Start
 
 ```bash
